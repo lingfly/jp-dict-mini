@@ -63,6 +63,18 @@
   margin-bottom: 16px;
 }
 
+/* #018 吸顶：结果列表态才加 is-sticky（WXML 里按状态判定）。
+   背景取 #F5F7FA = app.wxss 的 page 底色，保证滚动内容不透出（AC-03）。
+   z-index 120 < .custom-nav 的 150（不盖导航栏），高于无定位的结果列表。 */
+.search-section.is-sticky {
+  position: sticky;
+  z-index: 120;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  background: #F5F7FA;
+}
+
 .search-bar {
   display: flex;
   align-items: flex-end;
@@ -548,6 +560,32 @@
 .action-btn.disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* ===== #018 覆盖按钮（配色与字重照抄 new-word-audit 的 .btn-warning） ===== */
+.action-btn.action-override {
+  background: #E6A23C;
+  color: #fff;
+  /* .action-btn 自带 1px 主色绿边框，这里改成同色，否则橙底外会露一圈绿边 */
+  border-color: #E6A23C;
+  font-weight: 600;
+}
+
+/* 3 按钮态必须收窄，否则「符合预期并加入词库」(9字) 会被截断。
+   375pt：内容宽 351 → padding 12→8 后 359，单格 (359-16)/3 = 114.3px
+          12px × 9 字 = 108px ≤ 114.3 ✅
+   320pt：内容宽 304，单格 (304-16)/3 = 96px；10px × 9 字 = 90px ≤ 96 ✅ */
+.word-actions.has-override {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.word-actions.has-override .action-btn {
+  font-size: 12px;
+}
+@media (max-width: 330px) {
+  .word-actions.has-override .action-btn {
+    font-size: 10px;
+  }
 }
 
 /* 义项头部内容 */

@@ -1,6 +1,8 @@
 // pages/home/home.js
-const { wordApi, audioApi, wordlistApi, aiDictApi, userApi, authApi } = require('../../utils/api')
+const { wordApi, audioApi, wordlistApi, aiDictApi, aiAuditApi, userApi, authApi } = require('../../utils/api')
 const groupSource = require('../../utils/wordlistGroup')
+// #018 最近查询：与词单内查词页共用一份（模块内部落盘、去重、10 条上限、10 字符截断）
+const recentSearch = require('../../utils/recentSearch')
 
 Page({
   data: {
@@ -8,7 +10,8 @@ Page({
     loading: false,
     searchResults: [],
     wordDetail: null,
-    recentSearches: ['ありがとう', '桜', '美味しい', '頑張る'],
+    // #018 最近查询：[{ keyword, label }]；由 utils/recentSearch 统一维护（含初始 4 条落盘）
+    recentSearches: [],
     expandedSense: [0],
     currentAudio: null,
     statusBarHeight: 20,
@@ -53,8 +56,10 @@ Page({
     isAdmin: false,
     // 防重复点击状态
     favoriting: false,
-    // 保存结果列表的滚动位置
-    savedScrollTop: 0,
+    // #018 覆盖请求在途标记（防重复提交）
+    overriding: false,
+    // #018 是否显示底部「覆盖」按钮（管理员 + AI 结果 + 后端标记词库已存在）
+    canOverride: false,
     // 分页相关
     currentPage: 1,
     pageSize: 20,
@@ -68,6 +73,9 @@ Page({
     const windowInfo = wx.getWindowInfo()
     this.setData({ statusBarHeight: windowInfo.statusBarHeight || 20 })
 
+    // #018 最近查询：本地数据，不依赖登录，立即渲染
+    this.setData({ recentSearches: recentSearch.list() })
+
     // 等待登录完成，再发需要 token 的请求，避免未登录时 401 触发重复登录
     await getApp().waitForLogin()
 
@@ -78,6 +86,8 @@ Page({
 
   onShow() {
     this._visible = true
+    // #018 从词单内查词页切回时可能已有新记录，重新读一次保证两页同步（AC-10）
+    this.setData({ recentSearches: recentSearch.list() })
     // 返回首页时重新加载配置，确保设置修改后能及时生效
     this.loadCollapseConfig()
   },
@@ -174,6 +184,9 @@ Page({
       return
     }
 
+    // #018 AC-08：新查询作废上一次的位置记录
+    this._pendingScrollTop = 0
+
     this.setData({
       loading: true,
       wordDetail: null,
@@ -197,13 +210,8 @@ Page({
           hasMoreResults: res.data.hasNext || false
         })
 
-        // 添加到最近搜索
-        const recent = [...this.data.recentSearches]
-        if (!recent.includes(keyword)) {
-          recent.unshift(keyword)
-          if (recent.length > 4) recent.pop()
-          this.setData({ recentSearches: recent })
-        }
+        // #018 记录到共用的最近查询（去重置顶、10 条上限、落盘）
+        this.setData({ recentSearches: recentSearch.push(keyword) })
       } else {
         this.setData({ searchResults: [], showAiSearch: true })
       }
@@ -216,6 +224,7 @@ Page({
   },
 
   applySearch(e) {
+    // #018 item.keyword 是完整关键词（展示用的是截断后的 label，查询必须用完整值）
     const keyword = e.currentTarget.dataset.keyword
     this.setData({ searchKeyword: keyword })
     this.handleSearch()
@@ -224,16 +233,26 @@ Page({
   selectWord(e) {
     const index = e.currentTarget.dataset.index
     const word = this.data.searchResults[index]
+    if (!word) return
 
-    // 保存当前滚动位置
+    // #018 AC-05：先量位置、再切视图。
+    // createSelectorQuery().exec 的回调是异步的，若像原来那样"先 setData 切详情、
+    // 回调里再存 scrollTop"，量到的会是详情页的位置（≈0），返回时就丢了位置。
+    // 所以把切视图整体挪进回调，保证顺序是「量完 → 才切」。
     const query = wx.createSelectorQuery()
     query.selectViewport().scrollOffset()
     query.exec((res) => {
-      if (res && res[0]) {
-        this.setData({ savedScrollTop: res[0].scrollTop })
-      }
+      this._pendingScrollTop = (res && res[0] && res[0].scrollTop) || 0
+      this.openWordDetail(word, index)
     })
+  },
 
+  /**
+   * #018 进入单词详情（从 selectWord 拆出，便于"先量后切"）。
+   * @param {Object} word  搜索结果项
+   * @param {Number} index 该项在 searchResults 中的下标（AI 反馈需要）
+   */
+  openWordDetail(word, index) {
     // 深拷贝避免引用问题，并确保数据结构完整
     const wordDetail = JSON.parse(JSON.stringify(word))
     // 保存 AI 查词结果中的索引位置，用于反馈接口的 selectedIndex
@@ -251,7 +270,8 @@ Page({
       wordDetail: wordDetail,
       expandedSense: initialExpanded,
       aiFeedbackDone: !!feedback,
-      aiFeedbackType: feedback || ''
+      aiFeedbackType: feedback || '',
+      canOverride: this.computeCanOverride(wordDetail)
     }, () => {
       // 进入单词详情，滚动到顶部
       wx.pageScrollTo({
@@ -261,16 +281,54 @@ Page({
     })
   },
 
+  /**
+   * #018 是否显示底部「覆盖」按钮（AC-17 / AC-19）。
+   *
+   * 四个条件全部成立才显示：
+   *   1. 当前用户是管理员（后端 approve-override 也要求 userType==1）
+   *   2. 详情来自 AI 查词结果（普通词典结果没有 logId，物理上无法覆盖）
+   *   3. 有 logId
+   *   4. 后端标记「词库中已存在同汉字 + 同假名的词」
+   *
+   * 第 4 条必须严格 === true：null（后端算不出）与字段缺失（旧版后端）
+   * 都按"不可覆盖"处理 —— 宁可少给一个按钮，也不给一个点了必然失败的操作。
+   *
+   * 为什么不在前端自己按 kanji+kana 判断：前端没有全量词库，逐词查库会变成 N 次请求，
+   * 且判定口径必然与后端漂移（后端用 selectIdsByKanjiKana 精确匹配）。
+   *
+   * @param {Object}  wordDetail      当前详情
+   * @param {Boolean} [isAdmin]       覆盖身份判断。传入时以它为准，
+   *                                  用于 setData 之前（此时 this.data.isAdmin 还是旧值）
+   * @returns {Boolean}
+   */
+  computeCanOverride(wordDetail, isAdmin) {
+    if (!wordDetail) return false
+    const admin = (isAdmin === undefined) ? this.data.isAdmin : !!isAdmin
+    if (!admin) return false
+    if (!wordDetail._fromAi) return false
+    if (!wordDetail._logId) return false
+    return wordDetail.existingInDictionary === true
+  },
+
   backToResults() {
     this.setData({ wordDetail: null }, () => {
-      // 返回结果列表，恢复之前保存的滚动位置
-      const savedScrollTop = this.data.savedScrollTop
-      if (savedScrollTop > 0) {
-        wx.pageScrollTo({
-          scrollTop: savedScrollTop,
-          duration: 0
-        })
-      }
+      // #018 AC-06 / AC-07：恢复进入详情前的列表位置。
+      //
+      // ⚠️ 必须**无条件**滚动，包括 scrollTop = 0 的情况：
+      // 小程序在 setData 换内容后不会自动重置滚动位置，进入详情时我们滚到了 0、
+      // 用户在详情里往下读了很远，返回时若"只在 >0 时才滚"，页面会停在详情页的
+      // 那个滚动高度上——而列表通常更长，这个高度依然有效，于是表现为
+      // 「按详情页的滚动位置展示列表」。所以 0 也必须显式滚回去。
+      //
+      // 为什么要再校正一次：setData 回调时列表节点已完成替换，但高度可能仍在收敛，
+      // 首次 pageScrollTo 可能被当时的最大可滚高度截断（同 wordlist-detail.js 的既有做法）。
+      // pageScrollTo 自身会把越界值截断到最大可滚高度，天然满足 AC-07。
+      const savedScrollTop = this._pendingScrollTop || 0
+      wx.pageScrollTo({ scrollTop: savedScrollTop, duration: 0 })
+      this._scrollCorrectTimer = setTimeout(() => {
+        this._scrollCorrectTimer = null
+        wx.pageScrollTo({ scrollTop: savedScrollTop, duration: 0 })
+      }, 60)
     })
   },
 
@@ -320,7 +378,14 @@ Page({
         console.error('获取用户信息失败:', e)
       }
     }
-    this.setData({ isAdmin: !!(userInfo && userInfo.userType === 1) })
+    const isAdmin = !!(userInfo && userInfo.userType === 1)
+    this.setData({
+      isAdmin,
+      // #018 管理员身份是 canOverride 的必要条件：若详情已打开（onLoad 后才拿到用户信息），
+      // 需要按新身份重算一次，否则覆盖按钮会一直不出现。
+      // 必须显式传 isAdmin：此刻 this.data.isAdmin 还是旧值。
+      canOverride: this.computeCanOverride(this.data.wordDetail, isAdmin)
+    })
   },
 
   /** 删除单词（仅管理员） */
@@ -354,7 +419,124 @@ Page({
     })
   },
 
+  /**
+   * #018 覆盖：用本次 AI 数据替换词库中已存在单词的全部释义与例句（仅管理员）。
+   *
+   * 语义（后端既有，未改动）：删除该词**全部**释义与例句后用 AI 数据重建，
+   * 并把该词加入默认收藏夹（日志无目标词单时）。
+   * 接口要求词库存在同 kanji + kana 的词，所以入口只在该条件成立时渲染（canOverride）。
+   */
+  overrideWord() {
+    if (this.data.overriding) return
+    const wordDetail = this.data.wordDetail
+    if (!wordDetail || !wordDetail._logId) return
+    if (!this.data.canOverride) return
+
+    const logId = wordDetail._logId
+    const selectedIndex = Number(wordDetail._resultIndex)
+
+    wx.showModal({
+      title: '确认覆盖',
+      content: '此操作将删除已存在单词的所有释义和例句，并用当前AI生成的数据替换。确定要继续吗？',
+      confirmText: '确定覆盖',
+      cancelText: '取消',
+      success: (res) => {
+        if (!res.confirm) return
+        this.doOverride(logId, selectedIndex)
+      }
+    })
+  },
+
+  /**
+   * 执行覆盖（从 overrideWord 的确认回调进入，便于单独验证提交路径）。
+   * @param {String} logId         AI 查询日志 id（字符串，C-03）
+   * @param {Number} selectedIndex 结果在 response 中的下标（不是 ID，需为数值）
+   */
+  async doOverride(logId, selectedIndex) {
+    this.setData({ overriding: true })
+    wx.showLoading({ title: '处理中...', mask: true })
+    try {
+      const res = await aiAuditApi.approveOverride({ logId, selectedIndex })
+      wx.hideLoading()
+      if (res.code === 200) {
+        wx.showToast({ title: '已覆盖', icon: 'success' })
+        await this.reloadDetailAfterOverride()
+      }
+    } catch (error) {
+      // 请求层（utils/request.js）已统一 toast 后端 message，这里不再重复弹（AC-22），
+      // 只留可排查的日志出口（C-06）。
+      wx.hideLoading()
+      console.error('覆盖失败:', error)
+    } finally {
+      this.setData({ overriding: false })
+    }
+  },
+
+  /**
+   * #018 覆盖成功后刷新内容（AC-21）。
+   *
+   * 为什么必须重新拉详情：覆盖会重写释义与例句（新 id、新顺序），本地没有权威数据，
+   * 直接改本地只会和库不一致。
+   *
+   * 注意：AI 结果的 word.id 为 null，只有重新查询词典才能拿到库里的 id，
+   * 所以这里按 kanji + kana 重新查一次搜索，用匹配到的第一条重绘详情。
+   */
+  async reloadDetailAfterOverride() {
+    const wordDetail = this.data.wordDetail
+    if (!wordDetail || !wordDetail.word) return
+    const keyword = wordDetail.word.kanji || wordDetail.word.kana
+    if (!keyword) return
+
+    try {
+      const res = await wordApi.search(keyword, 1, this.data.pageSize)
+      if (res.code !== 200 || !res.data || !res.data.data || res.data.data.length === 0) return
+
+      const processed = this.processSearchResults(res.data.data)
+      // 按汉字 + 假名精确找覆盖过的那条
+      const targetKanji = wordDetail.word.kanji || ''
+      const targetKana = wordDetail.word.kana || ''
+      const matched = processed.find(item => {
+        const w = item.word || {}
+        return (w.kanji || '') === targetKanji && (w.kana || '') === targetKana
+      }) || processed[0]
+
+      const newDetail = JSON.parse(JSON.stringify(matched))
+      // 保留 AI 溯源信息，便于再次覆盖或反馈
+      newDetail._fromAi = wordDetail._fromAi
+      newDetail._logId = wordDetail._logId
+      newDetail._resultIndex = wordDetail._resultIndex
+
+      const expandAll = !this.data.collapseDefinitionOnQuery
+      const definitions = newDetail.definitions || []
+      this.setData({
+        wordDetail: newDetail,
+        expandedSense: expandAll ? definitions.map((_, i) => i) : [],
+        canOverride: this.computeCanOverride(newDetail)
+      })
+
+      // 同步替换结果列表中同一条，返回列表时看到的是覆盖后的内容
+      const results = this.data.searchResults.slice()
+      const idx = results.findIndex(item => {
+        const w = item.word || {}
+        return (w.kanji || '') === targetKanji && (w.kana || '') === targetKana
+      })
+      if (idx > -1) {
+        const updated = JSON.parse(JSON.stringify(matched))
+        updated._fromAi = results[idx]._fromAi
+        updated._logId = results[idx]._logId
+        updated._resultIndex = results[idx]._resultIndex
+        results[idx] = updated
+        this.setData({ searchResults: results })
+      }
+    } catch (e) {
+      // 刷新失败不影响"已覆盖"的既成事实：详情保留旧内容，用户可返回列表再进
+      console.error('覆盖后刷新详情失败:', e)
+    }
+  },
+
   clearSearch() {
+    // #018 AC-08：重新查询/清空时丢弃已记录的位置
+    this._pendingScrollTop = 0
     this.setData({
       searchKeyword: '',
       searchResults: [],
@@ -772,13 +954,8 @@ Page({
           // AI 查词成功后刷新已用次数
           this.refreshAiQueryUsage()
 
-          // 添加到最近搜索
-          const recent = [...this.data.recentSearches]
-          if (!recent.includes(keyword)) {
-            recent.unshift(keyword)
-            if (recent.length > 4) recent.pop()
-            this.setData({ recentSearches: recent })
-          }
+          // #018 记录到共用的最近查询（与普通查词同一份）
+          this.setData({ recentSearches: recentSearch.push(keyword) })
         } else {
           this.setData({
             aiStreaming: false,
@@ -1168,6 +1345,11 @@ Page({
   },
 
   onUnload() {
+    // #018 返回列表的滚动校正定时器可能还没触发就离开页面，先清掉
+    if (this._scrollCorrectTimer) {
+      clearTimeout(this._scrollCorrectTimer)
+      this._scrollCorrectTimer = null
+    }
     // 页面卸载时停止音频
     if (this.data.currentAudio) {
       this.data.currentAudio.stop()

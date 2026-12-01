@@ -65,6 +65,18 @@
   margin-bottom: 16px;
 }
 
+/* #018 吸顶：结果列表态才加 is-sticky。背景取 #F5F7FA（= app.wxss 的 page 底色，
+   本页 .add-search-page 也是这个值），保证滚动内容不透出（AC-03）。
+   z-index 120 < .custom-nav 的 150（不盖导航栏），高于无定位的结果列表。 */
+.search-section.is-sticky {
+  position: sticky;
+  z-index: 120;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  background: #F5F7FA;
+}
+
 .search-bar {
   display: flex;
   align-items: flex-end;
@@ -494,6 +506,28 @@
 .single-action-btn.disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+
+/* ===== #018 底部按钮行 ===== */
+/* 单个按钮时 flex:1 自动铺满，保持 #014「全宽单按钮」的原外观；两个时等分 */
+.single-action-row {
+  display: flex;
+  gap: 10px;
+}
+
+.single-action-row .single-action-btn {
+  flex: 1;
+}
+
+/* 覆盖按钮：配色与字重照抄 new-word-audit 的 .btn-warning（橙底白字 600） */
+.single-action-btn.override {
+  background: #E6A23C;
+  color: #fff;
+  font-weight: 600;
+}
+
+.single-action-btn.override:active {
+  background: #cf8f2f;
 }
 
 /* ===== AI 查词 ===== */
