@@ -25,3 +25,4 @@
 | 016 | `016-add-search-autofocus` | 进入词单加词页自动聚焦搜索框（直接弹键盘） | L1 | verified | 2026-11-11 | — |
 | 017 | `017-word-detail-swipe` | 单词详情页左右滑动切换上一个 / 下一个单词 | L2 | verified | 2026-11-18 | — |
 | 018 | `018-search-sticky-recent-override` | 查词页搜索区吸顶与列表位置记忆 / 两页共用最近查询（10 条 · 10 字符）/ 管理员在 AI 结果详情覆盖（依赖后端 #016） | L2 | approved | 2026-11-30 | — |
+| 019 | `019-search-clear-result-page` | 查词搜索框改清除图标 + 查词结果独立成页（首页 → 结果页 → 单词详情）+ 「更多」菜单按词源分流（依赖后端 jp-dict-java #017） | L2 | verified | 2026-12-01 | — |

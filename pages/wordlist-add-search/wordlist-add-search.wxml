@@ -24,11 +24,15 @@
         maxlength="2000"
         auto-height
         fixed="{{false}}"
-        focus="{{searchAutoFocus}}"
+        focus="{{searchAutoFocus || searchFocus}}"
+        confirm-type="search"
         bindinput="onSearchInput"
         bindconfirm="handleSearch"
       />
-      <view class="search-btn" bindtap="handleSearch">查询</view>
+      <!-- #019：清除图标替换原「查询」按钮；只在有内容时出现，点击清空并重新聚焦 -->
+      <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="clearKeyword">
+        <view class="search-clear-inner">✕</view>
+      </view>
     </view>
 
     <!-- 最近查询（#018：对象数组，keyword 完整用于查询、label 截断到 10 字符用于展示） -->
@@ -49,11 +53,16 @@
     <text>查询中...</text>
   </view>
 
+  <!-- #019 AC-09：查询失败态 +「重试」（原「查询」按钮已移除，失败必须有可见出口） -->
+  <view wx:elif="{{searchFailed}}" class="search-failed">
+    <text class="search-failed-text">查询失败，请重试</text>
+    <view class="search-retry-btn" bindtap="retrySearch">重试</view>
+  </view>
+
   <!-- 搜索结果列表（复用 home.wxml:50-94） -->
   <view wx:elif="{{searchResults.length > 0 && !wordDetail}}" class="search-results">
     <view class="results-header">
       <text class="results-title">{{isAiResult ? 'AI 查词结果' : '找到 ' + totalResults + ' 个结果'}}</text>
-      <view class="clear-btn" bindtap="clearSearch">✕</view>
     </view>
     <view class="results-list">
       <view
@@ -109,6 +118,30 @@
   <!-- 单词详情（复用 home.wxml:110-197，去掉更多菜单/纠错/删除/收藏/AI 反馈） -->
   <view wx:elif="{{wordDetail}}" class="word-detail">
     <view class="detail-content card">
+      <!-- #019 AC-32：「更多」菜单与查词详情页完全同形同规则
+           普通词才渲染；AI 结果整块不渲染；顺序 重新学习 → 单词纠错 → 释义纠错 → 删除单词 -->
+      <view wx:if="{{canShowMore}}" class="more-btn-wrap">
+        <view class="more-btn" bindtap="showCorrectionMenu">
+          <view class="more-dot"></view>
+          <view class="more-dot"></view>
+          <view class="more-dot"></view>
+        </view>
+        <view wx:if="{{showMenu}}" class="popup-menu" catchtap="noop">
+          <view wx:if="{{canReset}}" class="popup-menu-item" bindtap="openResetConfirm">
+            <text>重新学习</text>
+          </view>
+          <view class="popup-menu-item" bindtap="goCorrection">
+            <text>单词纠错</text>
+          </view>
+          <view class="popup-menu-item" bindtap="goDefinitionCorrection">
+            <text>释义纠错</text>
+          </view>
+          <view wx:if="{{isAdmin}}" class="popup-menu-item popup-menu-item-danger" bindtap="deleteWord">
+            <text>删除单词</text>
+          </view>
+        </view>
+      </view>
+
       <!-- 单词信息 -->
       <view class="word-info">
         <view class="word-main-row">
@@ -230,6 +263,22 @@
       <view class="picker-f">
         <view wx:if="{{!groupCanConfirm}}" class="picker-hint">当前词单未勾选，确定后将从词单移除该词</view>
         <view class="picker-go {{submitting || !groupCanConfirm ? 'disabled' : ''}}" bindtap="confirmAdd">确定</view>
+      </view>
+    </view>
+  </view>
+
+  <!-- #019 AC-39：点空白关闭更多菜单的透明遮罩 -->
+  <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
+
+  <!-- ===== #019 重新学习：二次确认弹窗（与查词详情页逐字一致） ===== -->
+  <view wx:if="{{showResetConfirm}}" class="reset-ov">
+    <view class="reset-mask" bindtap="cancelReset"></view>
+    <view class="reset-dialog" catchtap="noop">
+      <view class="reset-title">重新学习这个词？</view>
+      <view class="reset-body">学习进度将归零，此操作不可撤销。</view>
+      <view class="reset-actions">
+        <view class="reset-btn reset-btn-cancel" bindtap="cancelReset">取消</view>
+        <view class="reset-btn reset-btn-ok {{resetting ? 'disabled' : ''}}" bindtap="confirmReset">重新学习</view>
       </view>
     </view>
   </view>

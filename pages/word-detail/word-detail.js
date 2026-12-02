@@ -5,6 +5,8 @@ const groupSource = require('../../utils/wordlistGroup')
 const dataSource = require('../../utils/fsrs/dataSource')
 // #017：左右滑动切换上一个 / 下一个单词。序列由列表页暂存，这里按令牌取一次
 const wordNav = require('../../utils/wordNav')
+// #019 AC-46：删除/重置成功后通知复习页队列已过期（只加信号，不动本页结构与手势）
+const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 
 /* ===== #017 左右滑动切换参数 =====
    跟手拖动（AC-11）+ 松手判定 + 滑出/滑入（AC-12） */
@@ -678,6 +680,8 @@ Page({
       if (res && res.code === 200) {
         this.setData({ showResetConfirm: false })
         wx.showToast({ title: '已重置，将从头开始', icon: 'none' })
+        // #019 AC-46：重置成功 → 通知复习页它的队列已过期（本页队列里仍是旧 epoch 快照）
+        reviewQueueSignal.markChanged()
         // 重新拉取详情，让页面上的 FSRS 状态（epoch / learningStatus）回到最新
         this.loadWordDetail(wordId)
         return
@@ -752,6 +756,8 @@ Page({
           wx.hideLoading()
           if (result.code === 200) {
             wx.showToast({ title: '删除成功', icon: 'success' })
+            // #019 AC-46：删除成功 → 通知复习页它的队列里还留着这张已删的卡
+            reviewQueueSignal.markChanged()
             setTimeout(() => wx.navigateBack(), 800)
           } else {
             wx.showToast({ title: result.message || '删除失败', icon: 'none' })

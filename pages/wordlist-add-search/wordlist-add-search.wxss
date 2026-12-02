@@ -97,19 +97,28 @@
   padding: 0;
 }
 
-.search-btn {
-  padding: 0 10px;
-  background: #5B8C7D;
-  color: white;
-  border-radius: 6px;
-  font-size: 13px;
+/* #019 清除图标：替换原「查询」按钮（与首页 / 结果页同形同尺寸）。
+   只在输入非空时渲染，圆底 ✕ 纯样式绘制，不引入图标字体或图片。 */
+.search-clear {
+  width: 30px;
   height: 30px;
-  line-height: 30px;
-  margin-bottom: 0;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
+}
+
+.search-clear-inner {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #C0C4CC;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
 }
 
 .recent-searches {
@@ -142,6 +151,32 @@
   justify-content: center;
   padding: 80px 32px;
   color: #909399;
+}
+
+/* #019 查询失败态：一行提示 + 描边「重试」按钮（与首页 / 结果页同形） */
+.search-failed {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 32px;
+}
+
+.search-failed-text {
+  font-size: 14px;
+  color: #909399;
+  margin-bottom: 16px;
+}
+
+.search-retry-btn {
+  height: 36px;
+  line-height: 34px;
+  padding: 0 20px;
+  border: 1px solid #5B8C7D;
+  border-radius: 6px;
+  color: #5B8C7D;
+  background: #FFFFFF;
+  font-size: 14px;
 }
 
 .empty-icon {
@@ -178,17 +213,6 @@
   font-size: 16px;
   font-weight: 600;
   color: #303133;
-}
-
-.clear-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #909399;
-  font-size: 18px;
 }
 
 .results-list {
@@ -815,4 +839,147 @@
   text-align: center;
   font-size: 12px;
   color: #B45309;
+}
+
+/* ===== #019 「更多」菜单（与查词详情页完全同形，样式照抄 search-detail） ===== */
+.more-btn-wrap {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 10;
+}
+
+.more-btn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: 6px;
+}
+
+.more-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #909399;
+}
+
+.popup-menu {
+  position: absolute;
+  top: 0;
+  right: 40px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  overflow: hidden;
+  white-space: nowrap;
+  z-index: 20;
+}
+
+.popup-menu-item {
+  padding: 10px 16px;
+  font-size: 14px;
+  color: #303133;
+  white-space: nowrap;
+}
+
+.popup-menu-item:active {
+  background: #F5F7FA;
+}
+
+.popup-menu-item-danger {
+  color: #E64340;
+}
+
+/* 点空白关闭菜单的透明遮罩：z-index 低于菜单（20）、高于页面内容 */
+.menu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+}
+
+/* ===== #019 重新学习二次确认（样式照抄 word-detail，保证三页一致） ===== */
+.reset-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reset-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(16, 20, 28, 0.42);
+}
+
+.reset-dialog {
+  position: relative;
+  width: 78%;
+  max-width: 320px;
+  background: #fff;
+  border-radius: 16px;
+  padding: 24px 20px 16px;
+  box-sizing: border-box;
+}
+
+.reset-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #1F2733;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.reset-body {
+  margin-top: 10px;
+  font-size: 14px;
+  color: #5A6472;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.reset-actions {
+  display: flex;
+  margin-top: 22px;
+  gap: 12px;
+}
+
+.reset-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.reset-btn-cancel {
+  background: #F2F4F7;
+  color: #4A5462;
+}
+
+.reset-btn-cancel:active {
+  background: #E6E9EE;
+}
+
+.reset-btn-ok {
+  background: #5B8C7D;
+  color: #fff;
+}
+
+.reset-btn-ok:active {
+  background: #4a7a6c;
+}
+
+.reset-btn-ok.disabled {
+  background: #C3CCE8;
 }

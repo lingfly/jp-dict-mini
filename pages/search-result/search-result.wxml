@@ -1,0 +1,112 @@
+<!-- pages/search-result/search-result.wxml -->
+<!-- #019 查词结果页：首页 → 本页（结果列表）→ 详情页。本页只管结果，不渲染单词详情。 -->
+
+<!-- 自定义导航栏（非 Tab 页，左侧返回箭头回到首页） -->
+<view class="custom-nav" style="padding-top: {{statusBarHeight}}px;">
+  <view class="custom-nav-bar">
+    <view class="nav-back-btn" bindtap="goBack"></view>
+    <text class="nav-title">查词</text>
+    <view class="nav-placeholder"></view>
+  </view>
+</view>
+
+<view class="home-page" style="padding-top: {{statusBarHeight + 44 + 16}}px;">
+  <!-- 搜索栏（#018：仅在「有结果且不在加载中」时吸顶；本页无详情态，条件少一项） -->
+  <view class="search-section {{(searchResults.length > 0 && !loading) ? 'is-sticky' : ''}}" style="top: {{statusBarHeight + 44}}px">
+    <view class="search-bar">
+      <textarea
+        class="search-input"
+        value="{{searchKeyword}}"
+        placeholder="输入日语单词、句子或长文本，如：ありがとう"
+        maxlength="2000"
+        auto-height
+        fixed="{{false}}"
+        focus="{{searchFocus}}"
+        confirm-type="search"
+        bindinput="onSearchInput"
+        bindconfirm="handleSearch"
+      />
+      <!-- #019：清除图标替换原「查询」按钮；只在有内容时出现 -->
+      <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="clearKeyword">
+        <view class="search-clear-inner">✕</view>
+      </view>
+    </view>
+    <!-- 结果页不展示最近查询（AC-18） -->
+  </view>
+
+  <!-- 加载中 -->
+  <view wx:if="{{loading}}" class="loading-state">
+    <text>查询中...</text>
+  </view>
+
+  <!-- #019 AC-09：查询失败态 +「重试」 -->
+  <view wx:elif="{{searchFailed}}" class="search-failed">
+    <text class="search-failed-text">查询失败，请重试</text>
+    <view class="search-retry-btn" bindtap="retrySearch">重试</view>
+  </view>
+
+  <!-- 搜索结果列表 -->
+  <view wx:elif="{{searchResults.length > 0}}" class="search-results">
+    <view class="results-header">
+      <text class="results-title">{{isAiResult ? 'AI 查词结果' : '找到 ' + totalResults + ' 个结果'}}</text>
+    </view>
+    <view class="results-list">
+      <view
+        wx:for="{{searchResults}}"
+        wx:key="id"
+        class="result-item"
+        data-index="{{index}}"
+        bindtap="selectWord"
+      >
+        <view class="result-word">
+          <!-- kanji 高亮 -->
+          <view class="result-main jp-text">
+            <text wx:for="{{item._kanjiSegments}}" wx:key="index" class="{{item.highlight ? 'highlight-text' : ''}}">{{item.text}}</text>
+          </view>
+          <!-- kana 高亮 -->
+          <view wx:if="{{item.word.kanji && item.word.kanji !== item.word.kana}}" class="result-kana jp-text">
+            <text wx:for="{{item._kanaSegments}}" wx:key="index" class="{{item.highlight ? 'highlight-text' : ''}}">{{item.text}}</text>
+          </view>
+        </view>
+        <!-- 释义高亮 -->
+        <view class="result-meaning">
+          <text wx:for="{{item._summaryDef._highlightedCn}}" wx:key="index" class="{{item.highlight ? 'highlight-text' : ''}}">{{item.text}}</text>
+        </view>
+      </view>
+    </view>
+    <!-- 加载更多按钮 -->
+    <view wx:if="{{hasMoreResults}}" class="load-more-btn {{loadingMore ? 'loading' : ''}}" bindtap="loadMoreResults">
+      <text wx:if="{{loadingMore}}">加载中...</text>
+      <text wx:else>加载更多</text>
+    </view>
+    <view wx:elif="{{searchResults.length > 0}}" class="no-more-hint">
+      <text>没有更多结果了</text>
+    </view>
+    <!-- AI 查词入口（普通结果与 AI 结果下方均显示） -->
+    <view class="ai-search-entry ai-search-inline {{aiStreaming || aiQueryExhausted ? 'ai-disabled' : ''}}" bindtap="startAiSearch">
+      <text wx:if="{{!aiStreaming}}" class="ai-search-icon">✨</text>
+      <text wx:else class="ai-search-loading"></text>
+      <text class="ai-search-text">{{aiStreaming ? (aiPhaseText || 'AI 查询中...') : (aiQueryExhausted ? 'AI 查词 · 今日次数已用完' : (aiQueryLimit > 0 ? 'AI 查词 · 今日已用 ' + aiQueryUsedToday + ' / ' + aiQueryLimit + ' 次' : 'AI 查词'))}}</text>
+    </view>
+    <view wx:if="{{aiStatus === 'failed' && aiError}}" class="ai-error">{{aiError}}</view>
+  </view>
+
+  <!-- 无搜索结果 + AI 查词 -->
+  <view wx:elif="{{showAiSearch}}" class="ai-search-section">
+    <view class="ai-search-header">
+      <text class="ai-no-result">未找到匹配单词</text>
+    </view>
+    <view class="ai-search-entry {{aiStreaming || aiQueryExhausted ? 'ai-disabled' : ''}}" bindtap="startAiSearch">
+      <text wx:if="{{!aiStreaming}}" class="ai-search-icon">✨</text>
+      <text wx:else class="ai-search-loading"></text>
+      <text class="ai-search-text">{{aiStreaming ? (aiPhaseText || 'AI 查询中...') : (aiQueryExhausted ? 'AI 查词 · 今日次数已用完' : (aiQueryLimit > 0 ? 'AI 查词 · 今日已用 ' + aiQueryUsedToday + ' / ' + aiQueryLimit + ' 次' : 'AI 查词'))}}</text>
+    </view>
+    <view wx:if="{{aiStatus === 'failed' && aiError}}" class="ai-error">{{aiError}}</view>
+  </view>
+
+  <!-- 空状态（无结果、无无结果提示、且不在失败态时显示） -->
+  <view wx:if="{{!loading && !searchFailed && searchResults.length === 0 && !showAiSearch}}" class="empty-lookup">
+    <view class="empty-icon">🔍</view>
+    <text class="empty-text">输入日语单词开始查询，查不到时可以使用<text class="empty-highlight">AI查词</text>，支持使用汉字、假名、中文意思等配合查询</text>
+  </view>
+</view>

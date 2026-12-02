@@ -10,6 +10,10 @@ const groupMemory = require('../../utils/groupMemory')
 const groupSource = require('../../utils/wordlistGroup')
 // #018 最近查询：与首页共用同一份（模块内部落盘、去重、10 条上限、10 字符截断）
 const recentSearch = require('../../utils/recentSearch')
+// #019 复习队列失效信号：删除/重置成功后通知复习页它的队列已过期
+const reviewQueueSignal = require('../../utils/reviewQueueSignal')
+// #019 重新学习需要 epoch 乐观锁，走 FSRS 数据源（与复习页/词单详情页同一入口）
+const dataSource = require('../../utils/fsrs/dataSource')
 
 // 分组弹层里「无分组」这一固定选项的 key（不是真实分组 id）
 const NONE_GROUP_KEY = '__none_group__'
@@ -29,6 +33,10 @@ Page({
     searchKeyword: '',
     // #016 进入页面自动聚焦搜索框（由 onReady 延迟置 true，驱动 WXML 的 focus 属性）
     searchAutoFocus: false,
+    // #019 点 ✕ 清空后的重新聚焦（与 searchAutoFocus 分开：后者只管进页那一次）
+    searchFocus: false,
+    // #019 查询失败态：为真时结果区展示提示 +「重试」
+    searchFailed: false,
     loading: false,
     searchResults: [],
     wordDetail: null,
@@ -40,6 +48,13 @@ Page({
     // #018 底部「覆盖」按钮（管理员 + AI 结果 + 后端标记词库已存在）
     canOverride: false,
     overriding: false,
+
+    // #019 「更多」菜单：AI 结果整块不渲染；「重新学习」仅在学词可见；「删除单词」仅管理员
+    showMenu: false,
+    canShowMore: false,
+    canReset: false,
+    showResetConfirm: false,
+    resetting: false,
 
     // 分页
     currentPage: 1,
@@ -297,7 +312,26 @@ Page({
   /* ================= 普通查词 ================= */
 
   onSearchInput(e) {
-    this.setData({ searchKeyword: e.detail.value })
+    // #019 AC-10④：改输入即清掉上一次的失败态
+    this.setData({ searchKeyword: e.detail.value, searchFailed: false })
+  },
+
+  /**
+   * #019 清除输入：只清关键词 + 重新聚焦，不清结果、不发请求、不弹提示（AC-03 / AC-04）。
+   * 不复用 clearSearch —— 那个会连结果一起清，语义相反。
+   */
+  clearKeyword() {
+    this.setData({ searchKeyword: '', searchFocus: false, searchFailed: false })
+    if (this._searchFocusTimer) clearTimeout(this._searchFocusTimer)
+    this._searchFocusTimer = setTimeout(() => {
+      this._searchFocusTimer = null
+      this.setData({ searchFocus: true })
+    }, 300)
+  },
+
+  /** #019 失败态「重试」：复用当前关键词重查 */
+  retrySearch() {
+    this.handleSearch()
   },
 
   async handleSearch() {
@@ -312,6 +346,7 @@ Page({
 
     this.setData({
       loading: true,
+      searchFailed: false,
       wordDetail: null,
       searchResults: [],
       showAiSearch: false,
@@ -337,8 +372,10 @@ Page({
         this.setData({ searchResults: [], showAiSearch: true })
       }
     } catch (error) {
-      // 请求层已弹「请求超时，请重试」；关键词保留，用户可直接再点「查询」重试
+      // #019 AC-09：原「查询」按钮已移除，失败必须有可见出口
+      // 请求层已弹统一 toast，这里只置页面内失败态，不叠加第二条提示
       console.error('查询失败:', error)
+      this.setData({ searchFailed: true })
     } finally {
       this.setData({ loading: false })
     }
@@ -430,7 +467,10 @@ Page({
       membership: { loaded: false, inList: false, groupId: null, groupName: '' },
       allRelations: [],
       // #018 覆盖入口：管理员 + AI 结果 + 后端标记词库已存在
-      canOverride: this.computeCanOverride(wordDetail)
+      canOverride: this.computeCanOverride(wordDetail),
+      // #019 更多菜单：AI 结果不渲染按钮；「重新学习」仅在学习列表（fsrsCard 非空）时可见
+      canShowMore: !wordDetail._fromAi,
+      canReset: !wordDetail._fromAi && wordDetail.fsrsCard != null
     }, () => {
       wx.pageScrollTo({ scrollTop: 0, duration: 0 })
     })
@@ -508,6 +548,141 @@ Page({
     } catch (e) {
       console.error('查询单词归属失败（已降级为不显示）:', e)
       this.setData({ membership: { loaded: false, inList: false, groupId: null, groupName: '' }, allRelations: [] })
+    }
+  },
+
+  /* ===== #019 「更多」菜单（与查词详情页同规则） ===== */
+
+  /** 切换更多菜单 */
+  showCorrectionMenu() {
+    this.setData({ showMenu: !this.data.showMenu })
+  },
+
+  /** AC-39：点空白关闭菜单 */
+  closeMenu() {
+    this.setData({ showMenu: false })
+  },
+
+  /** 进入单词纠错页面 */
+  goCorrection() {
+    this.setData({ showMenu: false })
+    const wordId = this.data.wordDetail && this.data.wordDetail.word && this.data.wordDetail.word.id
+    if (!wordId) return
+    wx.navigateTo({ url: `/pages/correction-word/correction-word?wordId=${wordId}` })
+  },
+
+  /** 进入释义纠错页面 */
+  goDefinitionCorrection() {
+    this.setData({ showMenu: false })
+    const wordId = this.data.wordDetail && this.data.wordDetail.word && this.data.wordDetail.word.id
+    if (!wordId) return
+    wx.navigateTo({ url: `/pages/correction-definition/correction-definition?wordId=${wordId}` })
+  },
+
+  /** 删除单词（仅管理员） */
+  deleteWord() {
+    this.setData({ showMenu: false })
+    const wordId = this.data.wordDetail && this.data.wordDetail.word && this.data.wordDetail.word.id
+    if (!wordId) return
+    wx.showModal({
+      title: '删除单词',
+      content: '确定要删除该单词及其所有关联数据吗？此操作不可恢复。',
+      confirmText: '删除',
+      confirmColor: '#E64340',
+      success: async (res) => {
+        if (!res.confirm) return
+        wx.showLoading({ title: '删除中...', mask: true })
+        try {
+          const result = await wordApi.remove(wordId)
+          wx.hideLoading()
+          if (result.code === 200) {
+            wx.showToast({ title: '删除成功', icon: 'success' })
+            // #019 AC-46：删除成功 → 复习队列失效
+            reviewQueueSignal.markChanged()
+            // AC-42：该页是页内切换，直接移除该条并让总数减 1（同一次 setData）
+            const results = this.data.searchResults.slice()
+            const pos = results.findIndex(r => String(r.id) === String(wordId))
+            if (pos > -1) results.splice(pos, 1)
+            const next = {
+              searchResults: results,
+              totalResults: Math.max(0, (this.data.totalResults || 0) - 1)
+            }
+            if (results.length === 0 && !this.data.isAiResult) next.showAiSearch = true
+            this.setData(next)
+            this.backToResults()
+          } else {
+            wx.showToast({ title: result.message || '删除失败', icon: 'none' })
+          }
+        } catch (e) {
+          wx.hideLoading()
+          console.error('删除单词失败:', e)
+          wx.showToast({ title: '删除失败', icon: 'none' })
+        }
+      }
+    })
+  },
+
+  /* ===== #019 重新学习 ===== */
+
+  openResetConfirm() {
+    this.setData({ showMenu: false, showResetConfirm: true })
+  },
+
+  cancelReset() {
+    this.setData({ showResetConfirm: false })
+  },
+
+  async confirmReset() {
+    if (this.data.resetting) return
+    const detail = this.data.wordDetail
+    const wordId = detail && detail.word && detail.word.id
+    if (!wordId) {
+      wx.showToast({ title: '单词信息缺失', icon: 'none' })
+      return
+    }
+
+    const fsrsCard = detail.fsrsCard
+    const expectedEpoch = fsrsCard && fsrsCard.epoch != null ? fsrsCard.epoch : 0
+
+    this.setData({ resetting: true })
+    try {
+      await getApp().waitForLogin()
+      const res = await dataSource.resetCard(wordId, expectedEpoch)
+
+      if (res && res.code === 200) {
+        this.setData({ showResetConfirm: false })
+        wx.showToast({ title: '已重置，将从头开始', icon: 'none' })
+        // #019 AC-46：重置成功 → 复习队列失效
+        reviewQueueSignal.markChanged()
+        // 重拉该词详情，让 fsrsCard 回到最新（保持当前列表与详情态）
+        this.reloadCurrentDetail(wordId)
+        return
+      }
+
+      this.setData({ showResetConfirm: false })
+      wx.showToast({ title: (res && res.message) || '重新学习失败，请重试', icon: 'none' })
+    } catch (error) {
+      console.error('重新学习失败:', error)
+      this.setData({ showResetConfirm: false })
+    } finally {
+      this.setData({ resetting: false })
+    }
+  },
+
+  /** 重置后按 wordId 重拉详情（保留归属信息，不打断页内列表） */
+  async reloadCurrentDetail(wordId) {
+    try {
+      const res = await wordApi.getDetail(wordId)
+      if (!res || res.code !== 200 || !res.data) return
+      const detail = res.data
+      detail._resultIndex = this.data.wordDetail ? this.data.wordDetail._resultIndex : 0
+      this.setData({
+        wordDetail: detail,
+        canReset: detail.fsrsCard != null,
+        canOverride: this.computeCanOverride(detail)
+      })
+    } catch (e) {
+      console.error('重新加载详情失败:', e)
     }
   },
 

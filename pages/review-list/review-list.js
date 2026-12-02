@@ -1,9 +1,11 @@
 // pages/review-list/review-list.js
-const { wordApi, userApi } = require('../../utils/api')
+const { wordApi, userApi, authApi } = require('../../utils/api')
 const fsrs = require('../../utils/fsrs/fsrs')
 const dataSource = require('../../utils/fsrs/dataSource')
 const { formatBadgeText } = require('../../utils/badge')
 const { createReviewTimer } = require('../../utils/reviewTimer')
+// #019 跨页队列失效信号：别处删除/重置后，本页 onShow 据此静默重拉队列
+const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 
 // 单词详情批量预取大小：避免复习时逐词查询详情，按批一次拉取
 const WORD_DETAIL_BATCH_SIZE = 20
@@ -15,10 +17,6 @@ Page({
     submitError: '',      // 提交失败提示（失败后停留当前卡片）
     firstResponseTime: 0, // 首次评分耗时；重试时沿用，避免把等待算进去
     pendingRequestId: '', // #013 AC-19：本次评分动作的幂等 ID；重试复用，成功/换卡后清空
-
-    /* ===== 重新学习二次确认（#013 AC-14） ===== */
-    showResetConfirm: false,
-    resetting: false,
     showAnswer: false,
     currentWord: null,
     wordDetail: null, // 完整单词详情（含 definitions/examples）
@@ -26,15 +24,13 @@ Page({
     wordType: '',
     hint: '',
     dueCount: 0,
-    todayStats: {
-      total: 0,
-      completed: 0,
-      remaining: 0
-    },
-    progressPercent: 0,
+    /* ===== #019 AC-33：复习页「更多」只剩 纠错两项 + 管理员删除；不再有「重新学习」 ===== */
+    showMenu: false,
+    deleting: false,
+    // #019 AC-33：「删除单词」仅管理员可见
+    isAdmin: false,
     // 响应计时不在 data：由 this.timer 持有（utils/reviewTimer.js），生命周期切换不触发 setData
     collapseDefinitionOnReview: false,
-    showMenu: false,
     ratingPreviews: [], // 四级评分对应的下次复习时间
     todayView: null, // 今日复习详情（#008）：null = 尚未就绪
     todayLoading: false // 今日详情取数中：用「加载中...」占位，避免闪旧完成页（#008 AC-12）
@@ -52,18 +48,39 @@ Page({
     // 参数未就绪前不展示可评分卡片：先占住 loading，避免闪现"今日已完成"（#004 AC-02 / AC-04）
     this._booting = true
     this.setData({ loading: true })
+    // #019 AC-33：「删除单词」仅管理员可见，与 bootstrap 并行，不阻塞出卡
+    this.checkAdmin()
     this.bootstrap()
+  },
+
+  /** #019 判断当前用户是否管理员（删除入口的必要条件；与查词详情页同一取值顺序） */
+  async checkAdmin() {
+    const app = getApp()
+    let userInfo = app.globalData.userInfo || wx.getStorageSync('userInfo')
+    if (!userInfo || userInfo.userType == null) {
+      try {
+        const res = await authApi.getCurrentUser()
+        if (res.code === 200 && res.data) {
+          userInfo = res.data
+          app.globalData.userInfo = userInfo
+          wx.setStorageSync('userInfo', userInfo)
+        }
+      } catch (e) {
+        console.error('获取用户信息失败:', e)
+      }
+    }
+    this.setData({ isAdmin: !!(userInfo && userInfo.userType === 1) })
   },
 
   onShow() {
     // 从其他页面 / 后台回来：恢复计时，离开期间不计入响应时间（#003 AC-02）
     if (this.timer) this.timer.resume()
 
-    // 有新词加入复习 → 复习列表已变化，重新向后端拉取队列
-    // 首次启动由 bootstrap 串行拉取，这里不重复请求
-    const app = getApp()
-    if (!this._booting && app.globalData.reviewListChangedAt > (this._lastQueueRefreshAt || 0)) {
-      this.initReview()
+    // #019 AC-47 / AC-48：别处删除或重置过 → 只有"信号晚于上次拉取时间"才重拉，一次改动只拉一次。
+    // AC-49：复习中重拉要 keepCurrent，避免盖掉正在看的卡片（见 initReview）。
+    // 首次启动由 bootstrap 串行拉取，这里不重复请求。
+    if (!this._booting && reviewQueueSignal.hasChangedSince(this._lastQueueRefreshAt)) {
+      this.initReview({ keepCurrent: true })
     }
 
     // 每次显示时刷新今日复习数量（去重：与上次请求间隔 < 3s 则跳过）
@@ -125,14 +142,24 @@ Page({
 
   /**
    * 初始化复习流程：批量拉取当天卡片，构建本地 FSRS 队列
+   *
+   * @param {Object} [opts]
+   * @param {Boolean} [opts.keepCurrent] #019 AC-49：复习中被别处改动触发的重拉。
+   *   此模式下**不置 loading**（loading 为真时 wxml 走「加载中...」分支，会盖掉正在看的卡片），
+   *   也不重置 todayView；队列仍整体替换重建。
    */
-  async initReview() {
+  async initReview(opts) {
+    const keepCurrent = !!(opts && opts.keepCurrent)
     this._lastQueueRefreshAt = Date.now()
     // 新的一轮复习：重置今日详情状态（#008 AC-01 / AC-05 / AC-11）
     this._todayLoaded = false
     this._dueRetried = false
     this._todayDateRetried = false
-    this.setData({ loading: true, loadError: '', todayView: null })
+    if (keepCurrent) {
+      this.setData({ loadError: '' })
+    } else {
+      this.setData({ loading: true, loadError: '', todayView: null })
+    }
 
     try {
       const res = await dataSource.getDueCards()
@@ -155,13 +182,15 @@ Page({
       } else {
         await this.showCurrentCard()
       }
-      // 角标由 onShow 统一刷新一次，避免 due-count 重复请求
+      // AC-53：重拉后角标按新队列同步（原来只靠 onShow 的 due-count，且它还有 3 秒去重）
+      this.updateBadgeLocally()
     } catch (error) {
       console.error('初始化复习失败:', error)
-      // 请求层已提示原因；首行只写结果，次行引导下拉刷新（AC-07）
+      // #019 AC-52：重拉失败保留原队列与当前卡片，只提示可下拉刷新（不清空、不卡加载）
+      // 注意：this.queue 只在成功路径被赋值，这里天然保留旧值
       this.setData({ loadError: '加载失败' })
     } finally {
-      this.setData({ loading: false })
+      if (!keepCurrent) this.setData({ loading: false })
     }
   },
 
@@ -313,22 +342,15 @@ Page({
   },
 
   /**
-   * 更新进度统计
+   * 更新进度统计（保留方法名，实际只刷新剩余数与角标）
+   *
+   * #019 T15b：原实现把头文件里的 todayStats / progressPercent 算出来写进 data，
+   * 但这两个字段在全仓 WXML/WXSS 中**零命中、从未渲染**，是死数据。
+   * 本次按 #019 的决定删除它们（以及百分比计算），
+   * 剩余数统一由 updateBadgeLocally 刷新（同时更新 dueCount 与 tabBar 角标）。
    */
   updateStats() {
-    const remaining = Math.max(0, this.queue.length - this.queueIndex)
-    const percent = this.initialTotal > 0
-      ? Math.round((this.completedCount / this.initialTotal) * 100)
-      : 0
-
-    this.setData({
-      todayStats: {
-        total: this.initialTotal,
-        completed: this.completedCount,
-        remaining
-      },
-      progressPercent: percent
-    })
+    this.updateBadgeLocally()
   },
 
   /**
@@ -746,73 +768,75 @@ Page({
     this.setData({ showMenu: !this.data.showMenu })
   },
 
-  /* ===== 重新学习（#013 AC-14 / AC-15 / AC-16 / AC-11） ===== */
-
-  /** 打开二次确认弹窗（文案见 spec 界面契约，用户逐字确认） */
-  openResetConfirm() {
-    this.setData({ showMenu: false, showResetConfirm: true })
+  /** #019 AC-39：点空白关闭菜单 */
+  closeMenu() {
+    this.setData({ showMenu: false })
   },
 
-  /** 取消：关闭弹窗，不发起任何请求，不改动任何数据（AC-15） */
-  cancelReset() {
-    this.setData({ showResetConfirm: false })
-  },
+  /* ===== #019 AC-34 ~ AC-37：删除单词（仅管理员，队列计数必须同步） ===== */
 
   /**
-   * 确认重新学习
-   * <p>
-   * 成功后（AC-11）：把当前卡从本地队列移除、重算进度、刷新角标。
-   * 重置后卡片 due=now 会重新进入当天队列，但**本次会话**不应再考它
-   * （用户刚点了"从头开始"，立刻再考一次没有意义），刷新页面即可重新拉取。
-   * <p>
-   * 失败时保留原状态、提示原因、入口可再次操作（AC-16）。
+   * 从本地队列移除当前卡并只做一次计数更新。
+   *
+   * 这是删除路径唯一允许改计数的地方（AC-36「进入下一张不得再增减计数」）：
+   * - queue.length 减 1（splice，指针不前移，下一张自然顶到当前位）
+   * - initialTotal 减 1（AC-35 ①：本次应复习总数跟着少一个）
+   * - completedCount **不变**（AC-35 ②：删除不是完成一次复习）
+   * - 剩余数与角标就地重算（AC-35 ③，不发网络请求、不重拉队列，AC-35 ④）
    */
-  async confirmReset() {
-    if (this.data.resetting) return
+  _dropCardFromQueue() {
+    if (this.queueIndex < this.queue.length) {
+      this.queue.splice(this.queueIndex, 1)
+    }
+    this.initialTotal = Math.max(0, (this.initialTotal || 0) - 1)
+    this.updateBadgeLocally()
+  },
+
+  deleteWord() {
     const item = this.queue[this.queueIndex]
-    if (!item) {
-      wx.showToast({ title: '当前没有可重置的卡片', icon: 'none' })
-      return
-    }
+    const wordId = item && item.wordId
+    if (!wordId) return
+    this.setData({ showMenu: false })
 
-    // AC-20：expectedEpoch 取自队列项的 fsrsCard.epoch（数据源 GET /api/fsrs/due）
-    const expectedEpoch = item.fsrsCard && item.fsrsCard.epoch != null ? item.fsrsCard.epoch : 0
-
-    this.setData({ resetting: true })
-    try {
-      await getApp().waitForLogin()
-      const res = await dataSource.resetCard(item.wordId, expectedEpoch)
-
-      if (res && res.code === 200) {
-        this.setData({ showResetConfirm: false })
-
-        // 从队列移除该卡（不等同于"跳过"：跳过会 completedCount++，而重置的卡会回到待学）
-        this.queue.splice(this.queueIndex, 1)
-        // 重置不是"完成一次复习"，所以不动 completedCount，只重算进度与角标
-        this.updateStats()
-        this.updateBadgeLocally()
-
-        wx.showToast({ title: '已重置，将从头开始', icon: 'none' })
-
-        // 展示下一张；若队列已空，走完成态
-        const hasNext = await this.showCurrentCard()
-        if (!hasNext) {
-          wx.showToast({ title: '本次复习已完成', icon: 'none' })
-          this.loadTodayDetail()
+    wx.showModal({
+      title: '删除单词',
+      content: '确定要删除该单词及其所有关联数据吗？此操作不可恢复。',
+      confirmText: '删除',
+      confirmColor: '#E64340',
+      success: async (res) => {
+        if (!res.confirm) return
+        if (this.data.deleting) return
+        this.setData({ deleting: true })
+        wx.showLoading({ title: '删除中...', mask: true })
+        try {
+          const result = await wordApi.remove(wordId)
+          wx.hideLoading()
+          if (result.code === 200) {
+            wx.showToast({ title: '删除成功', icon: 'success' })
+            // AC-46 / AC-50：先置信号再刷新本次拉取时间戳，避免自己的改动触发下一次重拉
+            reviewQueueSignal.markChanged()
+            this._lastQueueRefreshAt = Date.now()
+            // AC-35 / AC-36：只在这一处改计数
+            this._dropCardFromQueue()
+            const hasNext = await this.showCurrentCard()
+            if (!hasNext) {
+              wx.showToast({ title: '今日复习完成', icon: 'success' })
+              this.loadTodayDetail()
+            }
+          } else {
+            // AC-37：失败不动队列与计数
+            wx.showToast({ title: result.message || '删除失败', icon: 'none' })
+          }
+        } catch (e) {
+          wx.hideLoading()
+          console.error('删除单词失败:', e)
+          // 请求层已提示原因；队列与计数保持原样，入口可再次操作
+          wx.showToast({ title: '删除失败', icon: 'none' })
+        } finally {
+          this.setData({ deleting: false })
         }
-        return
       }
-
-      // 失败分支：3001 该词不在学习列表 / 3008 轮次已变化 / 2005 参数不合法
-      this.setData({ showResetConfirm: false })
-      wx.showToast({ title: (res && res.message) || '重新学习失败，请重试', icon: 'none' })
-    } catch (error) {
-      console.error('重新学习失败:', error)
-      // 请求层已提示原因；卡片留在原位，入口保持可再次操作（AC-16）
-      this.setData({ showResetConfirm: false })
-    } finally {
-      this.setData({ resetting: false })
-    }
+    })
   },
 
   /** 进入单词纠错页面 */

@@ -95,16 +95,17 @@
             <view class="more-dot"></view>
           </view>
           <!-- 弹出菜单 -->
-          <view wx:if="{{showMenu}}" class="popup-menu" catchtap="">
-            <!-- #013 AC-14：第一项，位于「单词纠错」之上 -->
-            <view class="popup-menu-item" bindtap="openResetConfirm">
-              <text>重新学习</text>
-            </view>
+          <!-- #019 AC-33：复习页去掉「重新学习」（点「忘记」即可重新学）；
+               补「删除单词」（仅管理员）。顺序与查词详情页一致：纠错 → 纠错 → 删除 -->
+          <view wx:if="{{showMenu}}" class="popup-menu" catchtap="noop">
             <view class="popup-menu-item" bindtap="goCorrection">
               <text>单词纠错</text>
             </view>
             <view class="popup-menu-item" bindtap="goDefinitionCorrection">
               <text>释义纠错</text>
+            </view>
+            <view wx:if="{{isAdmin}}" class="popup-menu-item popup-menu-item-danger" bindtap="deleteWord">
+              <text>删除单词</text>
             </view>
           </view>
         </view>
@@ -202,16 +203,6 @@
     </view>
   </view>
 
-  <!-- ===== 重新学习：二次确认弹窗（#013 AC-14 / AC-15 / AC-16） ===== -->
-  <view wx:if="{{showResetConfirm}}" class="reset-ov">
-    <view class="reset-mask" bindtap="cancelReset"></view>
-    <view class="reset-dialog" catchtap="noop">
-      <view class="reset-title">重新学习这个词？</view>
-      <view class="reset-body">学习进度将归零，此操作不可撤销。</view>
-      <view class="reset-actions">
-        <view class="reset-btn reset-btn-cancel" bindtap="cancelReset">取消</view>
-        <view class="reset-btn reset-btn-ok {{resetting ? 'disabled' : ''}}" bindtap="confirmReset">重新学习</view>
-      </view>
-    </view>
-  </view>
+  <!-- #019 AC-39：点空白关闭更多菜单的透明遮罩 -->
+  <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
 </view>

@@ -4,6 +4,8 @@ const { wordlistApi, wordlistGroupApi, reviewApi, fsrsApi } = require('../../uti
 const { createFabDrag } = require('../../utils/fabDrag')
 // #017：把「当前栏目的单词顺序」交给详情页，供左右滑动切换上一个/下一个
 const wordNav = require('../../utils/wordNav')
+// #019 T16b：复习队列失效信号的统一入口
+const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 
 // 未分组分区使用的固定 key
 const UNGROUPED_KEY = '__ungrouped__'
@@ -679,7 +681,8 @@ Page({
         const skipped = batch.skipped || 0
         console.log('[submitSelection] 批量加卡成功:', JSON.stringify(batch))
         // 标记复习列表已变化（有新词加入复习），review-list 页 onShow 时据此重新向后端拉取
-        getApp().globalData.reviewListChangedAt = Date.now()
+        // #019 T16b：统一走信号模块，避免各处裸写 globalData 导致新入口漏接
+        reviewQueueSignal.markChanged()
         wx.showToast({
           title: skipped > 0 ? `已加入学习（${skipped}个已在学习中）` : '已加入学习',
           icon: 'none'

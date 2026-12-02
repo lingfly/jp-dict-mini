@@ -24,7 +24,9 @@
     "pages/correction-my-definition-detail/correction-my-definition-detail",
     "pages/correction-word-edit/correction-word-edit",
     "pages/correction-definition-edit/correction-definition-edit",
-    "pages/wordlist-add-search/wordlist-add-search"
+    "pages/wordlist-add-search/wordlist-add-search",
+    "pages/search-result/search-result",
+    "pages/search-detail/search-detail"
   ],
   "tabBar": {
     "color": "#909399",
