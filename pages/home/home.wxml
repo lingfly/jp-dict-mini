@@ -14,18 +14,24 @@
   <!-- 搜索栏 -->
   <view class="search-section" style="top: {{statusBarHeight + 44}}px">
     <view class="search-bar">
-      <textarea
-        class="search-input"
-        value="{{searchKeyword}}"
-        placeholder="输入日语单词、句子或长文本，如：ありがとう"
-        maxlength="2000"
-        auto-height
-        fixed="{{false}}"
-        focus="{{searchFocus}}"
-        confirm-type="search"
-        bindinput="onSearchInput"
-        bindconfirm="handleSearch"
-      />
+      <!-- 输入框 + 自绘占位符。
+           为什么不用 textarea 原生 placeholder：微信原生占位符贴内容区顶部渲染，
+           既不响应 line-height 的半行距、也不响应 placeholder-style 的 padding，
+           实测比输入框中心高约 4px，与居中的输入文字对不齐。自绘一层可精确控制。 -->
+      <view class="search-input-wrap">
+        <textarea
+          class="search-input"
+          value="{{searchKeyword}}"
+          maxlength="2000"
+          auto-height
+          fixed="{{false}}"
+          focus="{{searchFocus}}"
+          confirm-type="search"
+          bindinput="onSearchInput"
+          bindconfirm="handleSearch"
+        />
+        <view wx:if="{{!searchKeyword}}" class="search-placeholder">输入日语单词、句子或长文本，如：ありがとう</view>
+      </view>
       <!-- #019：清除图标替换原「查询」按钮；只在有内容时出现，点击清空并重新聚焦 -->
       <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="clearKeyword">
         <view class="search-clear-inner">✕</view>

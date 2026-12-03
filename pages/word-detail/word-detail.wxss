@@ -356,6 +356,9 @@
 
 .fav-btn.disabled {
   opacity: 0.5;
+  /* 与 search-detail/.action-btn、wordlist-add-search/.single-action-btn 对齐：
+     禁用态同时屏蔽点击，避免半透明按钮仍响应触摸（JS 里另有 favoriting 守卫兜底）。 */
+  pointer-events: none;
 }
 
 /* 弹层容器 */

@@ -65,7 +65,9 @@
 /* 单词详情 */
 .word-detail {
   margin-top: 12px;
-  padding-bottom: 65px;
+  /* 为底部固定操作栏预留高度：12 + 46 + 12 = 70，再加安全区；
+     取 100px 与 pages/word-detail 一致，避免最后一行内容被按钮盖住。 */
+  padding-bottom: 100px;
 }
 
 .detail-content {
@@ -313,27 +315,31 @@
 }
 
 /* 操作按钮 */
+/* 底部操作栏 —— 形态与 pages/word-detail 的 .join-bar 逐项对齐：
+   位置（12px 内边距 + 底部安全区）、背景、上边框、间距、按钮高度全部一致。
+   改前是 padding:6px 12px 且没有 env(safe-area-inset-bottom)，
+   在带 Home 指示条的机型上会贴着屏幕底边，看起来"太低、被压住"。 */
 .word-actions {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   display: flex;
-  gap: 8px;
-  padding: 6px 12px;
-  background: #F5F7FA;
-  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.06);
-  z-index: 100;
+  gap: 10px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #E9EBF0;
+  z-index: 30;
 }
 
 .action-btn {
   flex: 1;
-  height: 36px;
-  line-height: 36px;
+  height: 46px;
+  line-height: 46px;
   text-align: center;
   border: 1px solid #5B8C7D;
   color: #5B8C7D;
-  background: white;
+  background: #fff;
   border-radius: 6px;
   font-size: 13px;
 }
@@ -347,7 +353,7 @@
 .action-btn.action-incorrect {
   border-color: #E74C3C;
   color: #E74C3C;
-  background: white;
+  background: #fff;
 }
 
 .action-btn.action-correct {

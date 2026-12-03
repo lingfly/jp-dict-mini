@@ -71,15 +71,30 @@ Page({
 
     this.setData({ wordDetail })
 
-    // C-05：需要 token 的请求先等登录完成
-    await getApp().waitForLogin()
-
-    // 先取折叠配置再渲染展开态：否则「折叠释义」用户会先看到全展开再收起，闪一下
-    await this.loadCollapseConfig()
+    // 释义展开态第一帧就要定下来，不能等网络：
+    // 先用本机缓存（上次拿到的「查词时折叠释义」设置）决定，缓存没有就按默认「展开」。
+    // 之前这里 await 了 waitForLogin + 配置请求，慢网/后端不可用时会一直停在「加载中...」——
+    // 详情内容本来就在暂存里，没有任何理由等网。
+    this.setData({ collapseDefinitionOnQuery: this._readCollapseCache() })
     this.applyDetailState(wordDetail)
+
+    // C-05：需要 token 的请求先等登录完成（不阻塞上面的首帧渲染）
+    await getApp().waitForLogin()
 
     this.checkAdmin()
     this.loadDefaultWordListId()
+    // 配置异步校正：到达后若与缓存不一致再改展开态，转场期间已渲染完，用户无感
+    this.loadCollapseConfig()
+  },
+
+  /** 读本机缓存的「查词时折叠释义」设置（没取到过就按 false＝展开） */
+  _readCollapseCache() {
+    try {
+      const v = wx.getStorageSync('collapseDefinitionOnQuery')
+      return v === true || v === 1
+    } catch (e) {
+      return false
+    }
   },
 
   /**
@@ -104,15 +119,29 @@ Page({
     })
   },
 
-  /** 加载释义折叠配置（沿用首页逻辑） */
+  /** 加载释义折叠配置（沿用首页逻辑；异步校正，失败不影响已渲染内容） */
   async loadCollapseConfig() {
     try {
       const res = await userApi.getLearningConfig()
       if (res && res.code === 200 && res.data) {
-        this.setData({ collapseDefinitionOnQuery: res.data.collapseDefinitionOnQuery === 1 })
+        const collapse = res.data.collapseDefinitionOnQuery === 1
+        // 落盘供下次进入时首帧直接用，避免「先展开再收起」
+        try {
+          wx.setStorageSync('collapseDefinitionOnQuery', collapse)
+        } catch (e) {
+          console.error('缓存释义折叠配置失败:', e)
+        }
+        // 与首帧用的缓存值一致就不动，避免无谓重排
+        if (collapse !== !!this.data.collapseDefinitionOnQuery) {
+          const definitions = (this.data.wordDetail && this.data.wordDetail.definitions) || []
+          this.setData({
+            collapseDefinitionOnQuery: collapse,
+            expandedSense: collapse ? [] : definitions.map((_, i) => i)
+          })
+        }
       }
     } catch (e) {
-      // 取不到配置就按默认（不折叠）渲染，不阻塞详情展示（C-06 出口）
+      // 取不到配置就沿用缓存/默认，不阻塞详情展示（C-06 出口）
       console.error('加载释义折叠配置失败:', e)
     }
   },

@@ -107,6 +107,16 @@ last_reviewed: 2026-12-02
 - **AC-WS-21** 当搜索框中存在至少一个字符（含空白字符）时，系统应在输入框右侧渲染清除图标 ✕
   （直径 20px 圆形底色 `#C0C4CC`、内部白色 ✕、热区 30×30px，`flex-shrink: 0`）；
   为空时该图标**整块不渲染**——不显示、不置灰、不占宽、不留空隙。
+  ✕ 的**垂直基准是输入框的最后一行文字**（不是整个输入框）：搜索栏 `align-items: flex-end`，
+  输入框上下各留 11px 内边距让单行文字在 44px 内垂直居中，✕ 用 `margin-bottom: 7px` 对准末行中心；
+  单行时末行即唯一那行，多行换行时 ✕ 跟着输入框增高往下走，始终贴住文字末尾那行。
+  搜索栏单行总高保持 60px 不变。
+- **AC-WS-54** 搜索框的占位符应与输入框**首行文字严格垂直对齐**（同一基线）。
+  微信原生 `textarea` 占位符贴内容区顶部渲染，不响应 `line-height` 的半行距、
+  也不响应 `placeholder-style` 的 padding，实测比输入框中心高约 4px；
+  因此占位符须**自绘**：叠加层 `top` 等于输入框的 `padding-top`、`line-height` 与
+  `font-size` 与输入框一致、`pointer-events: none` 保证点击穿透到输入框；
+  有输入内容时整块不渲染。
 - **AC-WS-22** 当用户点击 ✕ 时，系统应清空输入并**保持输入焦点**，软键盘继续可用。
 - **AC-WS-23** 点击 ✕ **不得**发起查询请求、**不得**清空已展示的结果列表、**不得**弹出任何提示，
   也**不得**刷新或隐藏「最近查询」区块。
@@ -148,6 +158,14 @@ last_reviewed: 2026-12-02
   并返回结果页，不得白屏或无限加载。
 - **AC-WS-38** 当管理员在详情页完成「覆盖」且成功后，结果页中该单词的数据应刷新为覆盖后的内容。
 - **AC-WS-39** 当管理员在详情页删除单词成功后，系统应直接返回结果页，并让该单词从结果列表中消失。
+- **AC-WS-53** 三处单词详情的底部固定操作栏（查词详情 `pages/search-detail`、词单入口
+  `pages/word-detail`、词单内查词 `pages/wordlist-add-search` 的页内详情态）应**同形同尺寸**：
+  内边距 `12px 16px calc(12px + env(safe-area-inset-bottom))`（含底部安全区）、背景 `#fff`、
+  上边框 `1px solid #E9EBF0`、`z-index:30`；按钮高 **46px**、圆角 6px、字号 13px、
+  白底 + `1px solid #5B8C7D` 描边 + 主色文字；选中态（收藏）为 `#5B8C7D` 实心白字；
+  「覆盖」为橙 `#E6A23C` 实心白字 600（边框同色）；禁用态 `opacity:.5` + `pointer-events:none`。
+  页面底部应为该栏预留 ≥100px 空间，避免最后一行内容被遮。
+  词单内查词页可在按钮行上方多一行「已在词单 · 分组」提示，但按钮尺寸与配色不得因此不同。
 
 ### R13 「更多」菜单：按词源与身份分流（`#019`）
 
@@ -237,4 +255,4 @@ last_reviewed: 2026-12-02
 | 2026-11-11 | `#016` 词单内查词页进入时自动聚焦搜索框（AC-WS-15）；`pages/wordlist-add-search/` 纳入本能力 `owned_paths` | `changes/016-add-search-autofocus/` |
 | 2026-11-18 | `#017` 单词详情页左右滑动切换上一个 / 下一个单词（AC-WS-16 ~ AC-WS-18）；导航上下文由列表页经 `utils/wordNav` 交接 | `changes/017-word-detail-swipe/` |
 | 2026-11-19 | `#017` 追加卡片**跟手拖动**与滑出/滑入（AC-WS-19 / AC-WS-20），替换原先「松手后整块跳一下」的过渡 | `changes/017-word-detail-swipe/` |
-| 2026-12-02 | `#019` 搜索框右侧「查询」按钮换成 ✕ 清除图标（AC-WS-21 ~ AC-WS-27）；查词拆成首页 → 结果页 → 详情页三层，系统返回键逐级回退（AC-WS-28 ~ AC-WS-39）；「更多」菜单按词源与身份分流（AC-WS-40 ~ AC-WS-48）；删除后同步结果总数（AC-WS-49 ~ AC-WS-52）。`pages/search-result/`、`pages/search-detail/`、`utils/searchStage.js` 纳入本能力 `owned_paths`；AC-WS-01 / AC-WS-08 相应改写 | `changes/019-search-clear-result-page/` |
+| 2026-12-02 | `#019` 搜索框右侧「查询」按钮换成 ✕ 清除图标（AC-WS-21 ~ AC-WS-27）；查词拆成首页 → 结果页 → 详情页三层，系统返回键逐级回退（AC-WS-28 ~ AC-WS-39）；「更多」菜单按词源与身份分流（AC-WS-40 ~ AC-WS-48）；删除后同步结果总数（AC-WS-49 ~ AC-WS-52）；同日修正两处界面缺陷：✕ 与输入首行对齐口径（AC-WS-21 补充）与详情页底栏对齐 `word-detail`（AC-WS-53）、搜索框占位符改为自绘以保证与输入文字对齐（AC-WS-54）。`pages/search-result/`、`pages/search-detail/`、`utils/searchStage.js` 纳入本能力 `owned_paths`；AC-WS-01 / AC-WS-08 相应改写 | `changes/019-search-clear-result-page/` |

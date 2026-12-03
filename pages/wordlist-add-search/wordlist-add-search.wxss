@@ -79,6 +79,10 @@
 
 .search-bar {
   display: flex;
+  /* 对齐基准是输入框的「最后一行」：单行时即唯一那行，多行换行时 ✕ 跟着往下走，
+     始终贴住文字末尾那一行（光标所在位置）。
+     配合 .search-input 的上下 11px 内边距（文字在 44px 内垂直居中）
+     与 .search-clear 的 margin-bottom: 7px 实现，见那两处注释。 */
   align-items: flex-end;
   gap: 8px;
   min-height: 44px;
@@ -88,13 +92,42 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
-.search-input {
+/* 输入框容器：承担原来的 flex:1，内部再叠一层自绘占位符 */
+.search-input-wrap {
   flex: 1;
+  position: relative;
+  min-width: 0;
+}
+
+/* 自绘占位符：与输入框首行严格对齐（top = 输入框 padding-top 11px，行高 22px 与输入框一致）。
+   pointer-events:none 让点击穿透到下面的 textarea，行为与原生占位符一致。 */
+.search-placeholder {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 11px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 14px;
+  color: #808080;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
   font-size: 14px;
   line-height: 22px;
   min-height: 44px;
   max-height: 240px;
-  padding: 0;
+  /* textarea 内文字默认顶部对齐，44px 高的框里文字压在顶部，与 ✕ 天然错位。
+     上下各补 11px 让文字垂直居中（11 + 22 + 11 = 44，单行高度与热区不变），
+     多行时高度按 22px/行递增；配合搜索栏的 align-items: flex-end，
+     ✕ 始终与「最后一行」文字对齐。 */
+  padding: 11px 0;
+  box-sizing: border-box;
 }
 
 /* #019 清除图标：替换原「查询」按钮（与首页 / 结果页同形同尺寸）。
@@ -103,6 +136,11 @@
   width: 30px;
   height: 30px;
   flex-shrink: 0;
+  /* 让 30px 热区垂直居中于输入框的「最后一行」。
+     输入框内容区上下各留 11px、行高 22px，故末行中心 = 内容区底边 − 11 − 22/2 = 底边 − 22。
+     ✕ 底边贴在输入框底边再上移 7px 时，其中心 = 底边 − 7 − 15 = 底边 − 22，正好落在末行中心。
+     单行时末行＝首行，多行时随输入框增高自动跟到最后一行。 */
+  margin-bottom: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -284,7 +322,9 @@
 /* ===== 单词详情 ===== */
 .word-detail {
   margin-top: 12px;
-  padding-bottom: 80px;
+  /* 为底部固定操作栏预留：12 + 46 + 12 = 70，再加安全区。
+     原为 80px（对应旧 44px 胶囊按钮），统一按钮高度后不足，改为与另两页一致的 100px。 */
+  padding-bottom: 100px;
 }
 
 .detail-content {
@@ -501,30 +541,30 @@
 }
 
 /* ===== 底部操作栏：仅一个全宽主色按钮（UI-05） ===== */
+/* 底部操作栏：与 pages/word-detail 的 .join-bar、pages/search-detail 的 .word-actions
+   逐项一致（2026-12-03 用户要求统一）。
+   旧的「灰底 + 阴影 + 胶囊实心按钮」体系已废弃 —— 原为 #018 明文保留项，
+   现按用户决定统一到「白底 + 上边框 + 白底描边矩形按钮」。 */
 .single-action-bar {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: #F5F7FA;
-  box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.06);
-  z-index: 100;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #E9EBF0;
+  z-index: 30;
 }
 
 .single-action-btn {
-  height: 44px;
-  line-height: 44px;
+  height: 46px;
+  line-height: 46px;
   text-align: center;
-  border-radius: 22px;
-  background: #5B8C7D;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.single-action-btn:active {
-  background: #4a7a6b;
+  border: 1px solid #5B8C7D;
+  border-radius: 6px;
+  background: #fff;
+  color: #5B8C7D;
+  font-size: 13px;
 }
 
 .single-action-btn.disabled {
@@ -543,15 +583,14 @@
   flex: 1;
 }
 
-/* 覆盖按钮：配色与字重照抄 new-word-audit 的 .btn-warning（橙底白字 600） */
+/* 覆盖按钮：配色与字重照抄 new-word-audit 的 .btn-warning（橙底白字 600）。
+   基础样式现在带 1px 主色绿边框，这里必须同步改成橙色，
+   否则橙底外会露一圈绿边（search-detail 的 .action-override 同样处理）。 */
 .single-action-btn.override {
   background: #E6A23C;
   color: #fff;
+  border-color: #E6A23C;
   font-weight: 600;
-}
-
-.single-action-btn.override:active {
-  background: #cf8f2f;
 }
 
 /* ===== AI 查词 ===== */
