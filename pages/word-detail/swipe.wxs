@@ -1,0 +1,253 @@
+// pages/word-detail/swipe.wxs
+// #020：视图层同步处理单词详情页左右滑动手势。
+// 横向滑动一旦锁定，立即在渲染线程 return false（等价 preventDefault + stopPropagation），
+// 配合页面 disableScroll=true 与 scroll-view 的 scroll-y 锁定，彻底杜绝横滑时页面上下滚动或弹性抖动，
+// 让卡片严格沿水平方向固定平移；纵向滑动时不拦截、不移动卡片，交还原生滚动。
+
+var SWIPE_MIN_DX = 60
+var SWIPE_FAR_DX = 100
+var SWIPE_FLICK_DX = 30
+var SWIPE_FLICK_SPEED = 0.35
+var SWIPE_RATIO = 1.5
+var SWIPE_MAX_MS = 900
+var AXIS_THRESHOLD = 4
+var DRAG_RATIO = 0.45
+var DRAG_DAMP = 0.3
+var DRAG_EDGE_DAMP = 0.28
+var TRANSITION_CSS = 'transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.18s ease-out'
+
+function getDataset(event) {
+  if (event && event.instance && event.instance.getDataset) {
+    return event.instance.getDataset() || {}
+  }
+  if (event && event.currentTarget && event.currentTarget.dataset) {
+    return event.currentTarget.dataset
+  }
+  return {}
+}
+
+function toFlag(v) {
+  return v === 1 || v === '1' || v === true || v === 'true'
+}
+
+function applyCardStyle(ownerInstance, x, opacity, animate) {
+  var card = ownerInstance.selectComponent('.word-detail')
+  if (!card) return
+  card.setStyle({
+    transform: 'translate3d(' + x + 'px, 0, 0)',
+    opacity: '' + opacity,
+    transition: animate ? TRANSITION_CSS : 'none'
+  })
+}
+
+function calcDrag(dx, width, atFirst, atLast) {
+  var atEdge = (dx > 0 && atFirst) || (dx < 0 && atLast)
+  var limit = width * DRAG_RATIO
+  var absDx = Math.abs(dx)
+  var offset
+
+  if (atEdge) {
+    offset = dx * DRAG_EDGE_DAMP
+  } else if (absDx <= limit) {
+    offset = dx
+  } else {
+    var over = absDx - limit
+    var damped = limit + over * DRAG_DAMP
+    offset = dx < 0 ? -damped : damped
+  }
+
+  var fade = Math.min(Math.abs(offset) / (width * 0.55), 1)
+  var opacity = Math.round((1 - fade * 0.8) * 100) / 100
+  return {
+    x: Math.round(offset),
+    opacity: opacity
+  }
+}
+
+function onTouchStart(event, ownerInstance) {
+  var st = event.instance.getState()
+  var ds = getDataset(event)
+  var touches = event.touches
+
+  if (!toFlag(ds.canSwipe) || !touches || touches.length !== 1) {
+    st.active = false
+    st.axis = ''
+    st.lockedX = false
+    return
+  }
+
+  var touch = touches[0]
+  var now = getDate().getTime()
+  st.active = true
+  st.axis = ''
+  st.lockedX = false
+  st.startX = touch.clientX
+  st.startY = touch.clientY
+  st.startAt = now
+  st.lastX = touch.clientX
+  st.prevAt = now
+  st.speed = 0
+  st.atFirst = toFlag(ds.atFirst)
+  st.atLast = toFlag(ds.atLast)
+  st.pageWidth = parseFloat(ds.pageWidth) || 375
+}
+
+function onTouchMove(event, ownerInstance) {
+  var st = event.instance.getState()
+  if (!st.active) return
+
+  var touches = event.touches
+  if (!touches || touches.length !== 1) return
+
+  var touch = touches[0]
+  var dx = touch.clientX - st.startX
+  var dy = touch.clientY - st.startY
+  var adx = Math.abs(dx)
+  var ady = Math.abs(dy)
+
+  // 轴判定只在位移达到阈值时做一次，之后锁定直到松手
+  if (!st.axis) {
+    if (adx < AXIS_THRESHOLD && ady < AXIS_THRESHOLD) {
+      // 极小位移且明显偏水平时先拦截默认行为，防止 iOS WKWebView 首帧接管纵向滚动；否则等下一帧
+      if (adx >= 2 && (ady <= 1 || adx >= ady * SWIPE_RATIO)) {
+        return false
+      }
+      return
+    }
+    if (adx >= ady * SWIPE_RATIO) {
+      st.axis = 'x'
+      st.lockedX = true
+      ownerInstance.callMethod('onSwipeLockX')
+    } else {
+      st.axis = 'y'
+      st.active = false
+      return
+    }
+  }
+
+  if (st.axis !== 'x') return
+
+  var now = getDate().getTime()
+  var dt = now - st.prevAt
+  if (dt > 0) {
+    st.speed = (touch.clientX - st.lastX) / dt
+  }
+  st.lastX = touch.clientX
+  st.prevAt = now
+
+  var drag = calcDrag(dx, st.pageWidth || 375, st.atFirst, st.atLast)
+  applyCardStyle(ownerInstance, drag.x, drag.opacity, false)
+
+  // 关键：同步阻止事件冒泡与默认纵向滚动，保证横滑过程中页面不上下移动
+  return false
+}
+
+function onTouchEnd(event, ownerInstance) {
+  var st = event.instance.getState()
+  if (!st.active) {
+    st.active = false
+    st.axis = ''
+    st.lockedX = false
+    return
+  }
+
+  var wasLockedX = !!st.lockedX
+  var startX = st.startX
+  var startY = st.startY
+  var startAt = st.startAt
+  var axis = st.axis
+  var speed = st.speed || 0
+  var atFirst = !!st.atFirst
+  var atLast = !!st.atLast
+  var width = st.pageWidth || 375
+
+  st.active = false
+  st.axis = ''
+  st.lockedX = false
+
+  var touches = event.changedTouches
+  if (!touches || !touches.length) {
+    if (wasLockedX) {
+      applyCardStyle(ownerInstance, 0, 1, true)
+      ownerInstance.callMethod('onSwipeCancel')
+    }
+    return
+  }
+
+  var touch = touches[0]
+  var dx = touch.clientX - startX
+  var dy = touch.clientY - startY
+  var dt = getDate().getTime() - startAt
+  var adx = Math.abs(dx)
+  var ady = Math.abs(dy)
+
+  // 极快甩动可能 touchmove 次数很少甚至未触发：在此补判一次
+  if (!axis) {
+    if (adx < 8 && ady < 8) {
+      axis = ''
+    } else {
+      axis = adx >= ady * SWIPE_RATIO ? 'x' : 'y'
+    }
+  }
+
+  if (axis !== 'x') {
+    if (wasLockedX) {
+      applyCardStyle(ownerInstance, 0, 1, true)
+      ownerInstance.callMethod('onSwipeCancel')
+    }
+    return
+  }
+
+  var absSpeed = speed ? Math.abs(speed) : (dt > 0 ? adx / dt : 0)
+  var far = adx >= SWIPE_FAR_DX
+  var flick = adx >= SWIPE_FLICK_DX && absSpeed >= SWIPE_FLICK_SPEED
+  var settled = adx >= SWIPE_MIN_DX && dt <= SWIPE_MAX_MS
+
+  if (!(far || flick || settled)) {
+    applyCardStyle(ownerInstance, 0, 1, true)
+    ownerInstance.callMethod('onSwipeCancel')
+    return
+  }
+
+  var delta = dx < 0 ? 1 : -1
+  var atEdge = (delta < 0 && atFirst) || (delta > 0 && atLast)
+  if (atEdge) {
+    applyCardStyle(ownerInstance, 0, 1, true)
+    ownerInstance.callMethod('onSwipeEdge', { delta: delta })
+    return
+  }
+
+  // 从当前跟手位置顺势水平滑出，逻辑层等 EXIT_MS 后切换数据
+  var outX = delta > 0 ? -width : width
+  applyCardStyle(ownerInstance, outX, 0, true)
+  ownerInstance.callMethod('onSwipeCommit', { delta: delta })
+}
+
+function onTouchCancel(event, ownerInstance) {
+  var st = event.instance.getState()
+  var wasLockedX = !!st.lockedX
+  st.active = false
+  st.axis = ''
+  st.lockedX = false
+  if (wasLockedX) {
+    applyCardStyle(ownerInstance, 0, 1, true)
+    ownerInstance.callMethod('onSwipeCancel')
+  }
+}
+
+// 逻辑层下发的动画指令（新卡片滑入起点 / 归位 / 失败回弹），统一由 WXS 写样式，避免双写冲突
+function onAnimChange(newVal, oldVal, ownerInstance) {
+  if (!newVal || typeof newVal !== 'object') return
+  if (oldVal && newVal.seq === oldVal.seq) return
+  var x = typeof newVal.x === 'number' ? newVal.x : 0
+  var opacity = typeof newVal.opacity === 'number' ? newVal.opacity : 1
+  applyCardStyle(ownerInstance, x, opacity, !!newVal.animate)
+}
+
+module.exports = {
+  onTouchStart: onTouchStart,
+  onTouchMove: onTouchMove,
+  onTouchEnd: onTouchEnd,
+  onTouchCancel: onTouchCancel,
+  onAnimChange: onAnimChange
+}

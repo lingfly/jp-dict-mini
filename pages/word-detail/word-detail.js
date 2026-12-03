@@ -8,19 +8,9 @@ const wordNav = require('../../utils/wordNav')
 // #019 AC-46：删除/重置成功后通知复习页队列已过期（只加信号，不动本页结构与手势）
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 
-/* ===== #017 左右滑动切换参数 =====
-   跟手拖动（AC-11）+ 松手判定 + 滑出/滑入（AC-12） */
-const SWIPE_MIN_DX = 60        // 松手后「够远」的最小横向位移
-const SWIPE_FAR_DX = 100       // 拖到这个距离以上，不看到达时长，一定算数
-const SWIPE_FLICK_DX = 30      // 快速甩动的位移下限
-const SWIPE_FLICK_SPEED = 0.35 // 快速甩动的速度下限（px/ms）
-const SWIPE_RATIO = 1.5        // 横向必须明显大于纵向，否则算纵向滚动
-const SWIPE_MAX_MS = 900       // 短促滑动的时间上限（超过则只按距离判定）
-// 跟手阻尼：拖到卡片宽度的 45% 之后开始变「重」，避免卡片被拉出屏幕
-const DRAG_RATIO = 0.45
-const DRAG_DAMP = 0.3
-// 序列到头时的整体阻尼，做出「拉不动」的手感
-const DRAG_EDGE_DAMP = 0.28
+/* ===== #017 + #020 左右滑动切换参数 =====
+   手势判定、阻尼跟手、锁定纵向滚动都在视图层 pages/word-detail/swipe.wxs 同步完成；
+   逻辑层只负责滑出后的切词装载、预取与动画指令下发。 */
 // 松手后滑出到「换内容」的等待时间（略大于 0.18s 的 transition，让卡片走完再换）
 const EXIT_MS = 180
 
@@ -39,13 +29,14 @@ Page({
     isFavorited: false,
     favoriting: false,
 
-    /* ===== #017 左右滑动切换 ===== */
+    /* ===== #017 + #020 左右滑动切换（固定水平平移） ===== */
     navIds: [],        // 列表当前展示顺序的单词 id（全程字符串，C-03）
     navIndex: -1,      // 当前单词在 navIds 中的下标；-1 = 没有导航上下文（不响应滑动）
-    /* 跟手拖动（AC-11）：手指按住卡片左右拖动时，卡片实时跟着走 */
-    dragging: false,   // 正在跟手拖动（此时关掉 transition，卡片才跟得上手指）
-    dragX: 0,          // 卡片当前横向位移（px）；>0 向右、<0 向左
-    dragOpacity: 1,    // 拖动时卡片淡出，越拖越淡
+    pageWidth: 375,    // 页面宽度（供 swipe.wxs 计算阻尼与滑出距离）
+    swiping: false,    // 正在执行切词滑出/装载（传给 WXS 的 can-swipe 守卫）
+    swipeLockY: false, // 横滑锁定时置 true，双保险禁用 scroll-view 纵向滚动
+    scrollIntoView: '', // 切词后滚回 #detail-top（替代 pageScrollTo）
+    swipeAnim: null,   // 下发给 swipe.wxs 的动画指令 { seq, x, opacity, animate }
 
     /* ===== 重新学习二次确认（#013 AC-14） ===== */
     showResetConfirm: false,
@@ -92,7 +83,10 @@ Page({
   measurePageWidth() {
     try {
       const info = wx.getWindowInfo ? wx.getWindowInfo() : wx.getSystemInfoSync()
-      if (info && info.windowWidth) this._pageWidth = info.windowWidth
+      if (info && info.windowWidth) {
+        this._pageWidth = info.windowWidth
+        this.setData({ pageWidth: info.windowWidth })
+      }
     } catch (e) {
       console.error('获取窗口宽度失败:', e)
     }
@@ -205,127 +199,86 @@ Page({
     this.setData({ navIds: ctx.ids, navIndex: index })
   },
 
-  /* -------- 手势：跟手拖动 + 松手判定（AC-11 / AC-12） -------- */
+  /* -------- #020 视图层 WXS 手势回调（固定水平平移） -------- */
+
+  /** 生成发给 swipe.wxs 的动画指令（seq 递增保证相同目标值也能再次触发 observer） */
+  buildSwipeAnim(x, opacity, animate) {
+    this._animSeq = (this._animSeq || 0) + 1
+    return { seq: this._animSeq, x, opacity, animate: !!animate }
+  },
 
   /**
-   * 按下：记起点，并清掉上一次还没走完的过渡
-   *
-   * 这里**不**阻止页面纵向滚动：只在判定为「横向拖动」之前不做任何位移，
-   * 所以纵向滚动照旧是原生行为（AC-08）。
+   * 视图层已锁定为横向拖动：
+   * 1) 清掉还没走完的滑入定时，避免和当前跟手打架；
+   * 2) 置 swipeLockY=true 双保险锁住 scroll-view 纵向滚动；
+   * 3) 立刻预取相邻单词，让滑出 → 滑入无空窗。
    */
-  onSwipeTouchStart(e) {
-    const touch = e.touches && e.touches[0]
-    if (!touch) return
-    if (!this.canSwipe()) {
-      this._swipe = null
-      return
-    }
-    // 上一次滑入动画还没结束就再次按下：直接定格，避免和跟手位移打架
+  onSwipeLockX() {
     if (this._animTimer) {
       clearTimeout(this._animTimer)
       this._animTimer = null
-      this._animToken = (this._animToken || 0) + 1
     }
-    this._swipe = {
-      x: touch.clientX,
-      y: touch.clientY,
-      at: Date.now(),
-      axis: '',        // '' 未判定 / 'x' 横向拖动 / 'y' 纵向滚动
-      lastX: touch.clientX,
-      prevAt: Date.now(),
-      speed: 0
+    this._animToken = (this._animToken || 0) + 1
+    if (!this.data.swipeLockY) {
+      this.setData({ swipeLockY: true })
     }
+    this.prefetchAdjacent()
+  },
+
+  /** 未达切词阈值或手势中断：视图层已平滑弹回，这里解除纵向滚动锁 */
+  onSwipeCancel() {
+    if (this.data.swipeLockY) {
+      this.setData({ swipeLockY: false })
+    }
+  },
+
+  /** 滑到序列首/尾：视图层已弹回，这里解除纵向锁并弹边界提示（AC-03 / AC-04） */
+  onSwipeEdge(e) {
+    const delta = e && e.delta ? e.delta : 0
+    if (this.data.swipeLockY) {
+      this.setData({ swipeLockY: false })
+    }
+    wx.showToast({
+      title: delta > 0 ? '已经是最后一个单词' : '已经是第一个单词',
+      icon: 'none'
+    })
   },
 
   /**
-   * 移动：判定为横向后，卡片实时跟手（AC-11）
-   *
-   * 用 `bindtouchmove` 而非 `catchtouchmove`：只有判定为横向、并且确实调了 setData，
-   * 才在视觉上「接管」这次手势；判定为纵向时什么都不做，页面继续按原生的方式滚。
+   * 达标且未到头：视图层已从跟手位置顺势滑出，逻辑层等 EXIT_MS 后装载相邻单词（AC-12）
    */
-  onSwipeTouchMove(e) {
-    const s = this._swipe
-    if (!s) return
-    const touch = e.touches && e.touches[0]
-    if (!touch) return
-
-    const dx = touch.clientX - s.x
-    const dy = touch.clientY - s.y
-
-    // 轴判定只在位移超过阈值时做一次，之后锁定，避免拖动中途在横/纵之间来回切换
-    if (!s.axis) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
-      s.axis = Math.abs(dx) >= Math.abs(dy) * SWIPE_RATIO ? 'x' : 'y'
-      if (s.axis === 'y') {
-        // 判定为纵向：放弃本次手势，交还给原生滚动
-        this._swipe = null
-        return
-      }
-      // 确定为横向拖动 → 立刻预取相邻单词。
-      // 用户还在拖（通常 200~800ms），请求多半已经回来，松手后滑出/滑入中间就没有空窗。
-      this.prefetchAdjacent()
+  onSwipeCommit(e) {
+    const delta = e && e.delta ? e.delta : 0
+    if (this.data.swipeLockY) {
+      this.setData({ swipeLockY: false })
     }
-
-    const now = Date.now()
-    const dt = now - s.prevAt
-    if (dt > 0) {
-      // 速度用最近一帧的瞬时值，松手时用它区分「慢慢拖到底」和「快速甩一下」
-      s.speed = (touch.clientX - s.lastX) / dt
-    }
-    s.lastX = touch.clientX
-    s.prevAt = now
-
-    this.applyDrag(dx)
-  },
-
-  /**
-   * 松手：够远或够快就切到下一个/上一个，否则弹回原位（AC-12）
-   */
-  onSwipeTouchEnd(e) {
-    const s = this._swipe
-    this._swipe = null
-    if (!s) return
-    const touch = e.changedTouches && e.changedTouches[0]
-    if (!touch) {
-      this.springBack()
+    if (!delta || !this.canSwipe()) {
+      this.setData({ swipeAnim: this.buildSwipeAnim(0, 1, true) })
       return
     }
 
-    const dx = touch.clientX - s.x
-    const dy = touch.clientY - s.y
-    const dt = Date.now() - s.at
-    const speed = Math.abs(s.speed || 0)
-
-    // 轴还没判定（极快的甩动可能 touchmove 只上来一两个、甚至没有）：在这里补判一次，
-    // 否则「快速甩一下」会静默失效。方向偏纵就当作滚动，什么都不做。
-    let axis = s.axis
-    if (!axis) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) axis = ''   // 基本没动 = 点击
-      else axis = Math.abs(dx) >= Math.abs(dy) * SWIPE_RATIO ? 'x' : 'y'
-    }
-
-    // 点击 / 纵向滚动：什么都不做（若之前拖过一点，把卡片弹回去）
-    if (axis !== 'x') {
-      if (this.data.dragging) this.springBack()
+    const ids = this.data.navIds
+    const target = this.data.navIndex + delta
+    if (target < 0 || target >= ids.length) {
+      this.setData({ swipeAnim: this.buildSwipeAnim(0, 1, true) })
+      wx.showToast({
+        title: delta > 0 ? '已经是最后一个单词' : '已经是第一个单词',
+        icon: 'none'
+      })
       return
     }
 
-    const far = Math.abs(dx) >= SWIPE_FAR_DX
-    const flick = Math.abs(dx) >= SWIPE_FLICK_DX && speed >= SWIPE_FLICK_SPEED
-    const settled = Math.abs(dx) >= SWIPE_MIN_DX && dt <= SWIPE_MAX_MS
-    if (!(far || flick || settled)) {
-      this.springBack()
-      return
+    this._swiping = true
+    this.setData({ swiping: true })
+    if (this._animTimer) {
+      clearTimeout(this._animTimer)
+      this._animTimer = null
     }
-
-    // 手指向左 → 下一个；向右 → 上一个
-    const delta = dx < 0 ? 1 : -1
-    this.slideOutAndSwitch(delta)
-  },
-
-  onSwipeTouchCancel() {
-    this._swipe = null
-    if (this.data.dragging) this.springBack()
+    this._animTimer = setTimeout(() => {
+      this._animTimer = null
+      if (this._unloaded) return
+      this.switchToWord(ids[target], target, delta)
+    }, EXIT_MS)
   },
 
   /** 当前是否允许滑动（弹层打开 / 加载中 / 没有上下文 / 正在切换 → 不允许） */
@@ -368,81 +321,6 @@ Page({
     // 用完即删：同一个词再次滑到时重取，避免看到过期数据
     if (hit) delete cache[wordId]
     return hit || null
-  },
-
-  /** 按阻尼曲线算出实际位移，并把卡片移过去 */
-  applyDrag(dx) {
-    const target = this.data.navIndex + (dx < 0 ? 1 : -1)
-    const atEdge = target < 0 || target >= this.data.navIds.length
-    const width = this._pageWidth || 375
-    const limit = width * DRAG_RATIO
-
-    let offset
-    if (atEdge) {
-      // 到头了：阻尼更大，做出「拉不动」的手感
-      offset = dx * DRAG_EDGE_DAMP
-    } else if (Math.abs(dx) <= limit) {
-      offset = dx
-    } else {
-      // 超出 45% 宽度后逐渐变重，避免卡片被整块拉出屏幕
-      const over = Math.abs(dx) - limit
-      const damped = limit + over * DRAG_DAMP
-      offset = dx < 0 ? -damped : damped
-    }
-
-    // 越拖越淡：位移达到 55% 宽度时约剩下 20% 不透明度
-    const fade = Math.min(Math.abs(offset) / (width * 0.55), 1)
-    const opacity = 1 - fade * 0.8
-
-    this.setData({
-      dragging: true,
-      dragX: Math.round(offset),
-      dragOpacity: Math.round(opacity * 100) / 100
-    })
-  },
-
-  /**
-   * 弹回原位（条件不满足 / 用户反悔）
-   * 先关掉 dragging 让 transition 生效，卡片就平滑回弹。
-   */
-  springBack() {
-    this.setData({ dragging: false, dragX: 0, dragOpacity: 1 })
-  },
-
-  /**
-   * 顺着手指方向把卡片滑出去，然后装载相邻单词（AC-12）
-   *
-   * 滑出立刻发生（不等网络），旧内容从当前跟手位置继续滑走；
-   * 数据回来后再把新内容从另一侧滑入。慢网时中间这一段是「卡片已滑走」的短空窗，
-   * 比原来的「停住不动再跳一下」更接近原生翻页手感。
-   */
-  slideOutAndSwitch(delta) {
-    const target = this.data.navIndex + delta
-    const ids = this.data.navIds
-
-    if (target < 0 || target >= ids.length) {
-      // 到头：弹回 + 提示（AC-03 / AC-04）
-      this.springBack()
-      wx.showToast({
-        title: delta > 0 ? '已经是最后一个单词' : '已经是第一个单词',
-        icon: 'none'
-      })
-      return
-    }
-
-    const width = this._pageWidth || 375
-    const outX = delta > 0 ? -width : width
-    this._swiping = true
-
-    // 1) 从当前跟手位置顺着方向继续滑出。
-    //    这里不能先把 dragX 归零——那会让卡片「弹回中间再滑走」，松手瞬间会看到一次回跳。
-    this.setData({ dragging: false, dragX: outX, dragOpacity: 0 })
-
-    // 2) 滑出动画走完再换内容，避免用户看到内容在屏幕中间「闪换」
-    this._animTimer = setTimeout(() => {
-      this._animTimer = null
-      this.switchToWord(ids[target], target, delta)
-    }, EXIT_MS)
   },
 
   /**
@@ -496,7 +374,8 @@ Page({
     } catch (error) {
       // 网络/超时/5xx：请求层已统一提示（C-06），这里不再弹第二个 toast
       console.error('切换单词失败:', error)
-      this.restoreAfterFailedSwitch(delta)
+      if (this._unloaded) return
+      this.restoreAfterFailedSwitch()
       return
     }
 
@@ -510,7 +389,7 @@ Page({
         wx.showToast({ title: '加载失败', icon: 'none' })
       }
       console.error('切换单词失败:', wordId, res && res.code, res && res.message)
-      this.restoreAfterFailedSwitch(delta)
+      this.restoreAfterFailedSwitch()
       return
     }
 
@@ -525,17 +404,17 @@ Page({
    * 切换失败：把滑出去的旧卡片滑回中央，内容保持原样
    * 卡片出去又回来，用户能看出「这次没翻页」，而不是页面凭空卡住（AC-07）。
    */
-  restoreAfterFailedSwitch(delta) {
+  restoreAfterFailedSwitch() {
     this._swiping = false
     this.setData({
-      dragging: false,
-      dragX: 0,
-      dragOpacity: 1
+      swiping: false,
+      swipeLockY: false,
+      swipeAnim: this.buildSwipeAnim(0, 1, true)
     })
   },
 
   /**
-   * 切换后渲染：收起弹层、重置释义展开、新内容自另一侧滑入、回到顶部（AC-06 / AC-12）
+   * 切换后渲染：收起弹层、重置释义展开、新内容自另一侧滑入、回到顶部（AC-06 / AC-12 / #020 AC-03）
    *
    * 入参 delta 决定新内容从哪一侧进来：向左翻（delta>0）时新内容从右边进，反之从左边。
    * 关键点是**两帧**：第一帧把新内容摆到屏幕外（不可见，因为 opacity=0 且 transition 关闭），
@@ -557,6 +436,8 @@ Page({
       loading: false,
       expandedSense: initialExpanded,
       navIndex: targetIndex,
+      swiping: false,
+      swipeLockY: false,
       // 弹层与菜单一律收起，避免「上一个单词的弹层」留在新单词上
       showMenu: false,
       showJoin: false,
@@ -567,26 +448,29 @@ Page({
     }
     // 只有切换才清空收藏态：首次加载时收藏状态的请求可能比详情先回来，
     // 这里清掉会把刚取到的结果抹掉（切换后由 switchToWord 重新拉取）
-    if (delta !== 0) patch.isFavorited = false
-
     if (delta !== 0) {
+      patch.isFavorited = false
+      // #020：页面使用 disableScroll + scroll-view，切词后通过 scroll-into-view 回到顶部
+      patch.scrollIntoView = 'detail-top'
       // 第 1 帧：新内容直接出现在「进入侧」的屏幕外，并保持透明
-      patch.dragging = true
-      patch.dragX = delta > 0 ? width : -width
-      patch.dragOpacity = 0
+      patch.swipeAnim = this.buildSwipeAnim(delta > 0 ? width : -width, 0, false)
+    } else {
+      patch.swipeAnim = this.buildSwipeAnim(0, 1, false)
     }
 
     this.setData(patch, () => {
-      if (delta === 0) {
-        this.setData({ dragging: false, dragX: 0, dragOpacity: 1 })
-        return
-      }
-      // 切换后回到顶部：新单词从头读起（首次加载/重置刷新不动滚动位置，保持原行为）
-      wx.pageScrollTo({ scrollTop: 0, duration: 0 })
-      // 第 2 帧：打开 transition 并归位 → 新卡片从侧面滑入
+      if (delta === 0) return
+      // 第 2 帧：打开 transition 并归位 → 新卡片从侧面滑入；同时清空 scrollIntoView 以便下次切词再次触发回顶
       setTimeout(() => {
-        if (this._animToken !== token) return
-        this.setData({ dragging: false, dragX: 0, dragOpacity: 1 })
+        if (this._unloaded) return
+        if (this._animToken !== token) {
+          this.setData({ scrollIntoView: '' })
+          return
+        }
+        this.setData({
+          swipeAnim: this.buildSwipeAnim(0, 1, true),
+          scrollIntoView: ''
+        })
       }, 20)
     })
   },
@@ -1094,10 +978,13 @@ Page({
   },
 
   onUnload() {
-    // #017：页面销毁后不再 setData（切换请求可能还在途）
+    // #017 + #020：页面销毁后不再 setData（切换请求或定时器可能还在途）
     this._unloaded = true
     this._animToken = (this._animToken || 0) + 1
-    this._swipe = null
+    if (this._animTimer) {
+      clearTimeout(this._animTimer)
+      this._animTimer = null
+    }
     if (this.data.currentAudio) {
       this.data.currentAudio.stop()
       this.data.currentAudio.destroy()
