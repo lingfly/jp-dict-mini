@@ -81,11 +81,11 @@
 
 .search-bar {
   display: flex;
-  /* 对齐基准是输入框的「最后一行」：单行时即唯一那行，多行换行时 ✕ 跟着往下走，
-     始终贴住文字末尾那一行（光标所在位置）。
-     配合 .search-input 的上下 11px 内边距（文字在 44px 内垂直居中）
-     与 .search-clear 的 margin-bottom: 7px 实现，见那两处注释。 */
-  align-items: flex-end;
+  /* #022 内容垂直居中：输入框比 44 矮时（iOS 行盒更小）文字仍落在中线。
+     单行文字中线 = 内容高的一半（上下内边距 11/11 对称），
+     ✕ 用 align-self: flex-end + margin-bottom: 7px 落在「内容底边 − 22」，
+     内容高 44 时两者同为 22 → 单行零偏差；多行时 ✕ 贴住输入框底边 = 末行。 */
+  align-items: center;
   gap: 8px;
   min-height: 44px;
   background: white;
@@ -101,33 +101,17 @@
   min-width: 0;
 }
 
-/* 自绘占位符：与输入框首行严格对齐（top = 输入框 padding-top 11px，行高 22px 与输入框一致）。
-   pointer-events:none 让点击穿透到下面的 textarea，行为与原生占位符一致。 */
-.search-placeholder {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 11px;
-  height: 22px;
-  line-height: 22px;
-  font-size: 14px;
-  color: #808080;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
+/* #022 试验：占位符交回微信原生 placeholder（见 WXML 的 placeholder + placeholder-style）。
+   自绘层已移除；若真机量测证明原生占位符与文字中线偏差可接受，就定稿在这里。 */
 
 .search-input {
   width: 100%;
   font-size: 14px;
   line-height: 22px;
-  min-height: 44px;
   max-height: 240px;
-  /* textarea 内文字默认顶部对齐，44px 高的框里文字压在顶部，与 ✕ 天然错位。
-     上下各补 11px 让文字垂直居中（11 + 22 + 11 = 44，单行高度与热区不变），
-     多行时高度按 22px/行递增；配合搜索栏的 align-items: flex-end，
-     ✕ 始终与「最后一行」文字对齐。 */
+  /* #022：不再用 min-height 撑高——iOS 上 min-height 会与 padding 叠加（实测 44+22=66），
+     连带把 ✕ 顶到文字下面一整行。44pt 的可点高度由搜索栏的 min-height 保证。
+     上下各 11px 内边距对称，单行文字在框内垂直居中。 */
   padding: 11px 0;
   box-sizing: border-box;
 }
@@ -140,10 +124,10 @@
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  /* 让 30px 热区垂直居中于输入框的「最后一行」。
-     输入框内容区上下各留 11px、行高 22px，故末行中心 = 内容区底边 − 11 − 22/2 = 底边 − 22。
-     ✕ 底边贴在输入框底边再上移 7px 时，其中心 = 底边 − 7 − 15 = 底边 − 22，正好落在末行中心。
-     单行时末行＝首行，多行时随输入框增高自动跟到最后一行。 */
+  /* #022：父级容器是 center，这里单独贴到内容底边；底边 −22 即末行中心
+     （行盒 22 时精确，iOS 行盒更小时偏差 ≤2.75pt）。单行时父级把文字居中在
+     内容高的一半，与这条线重合 → 零偏差。 */
+  align-self: flex-end;
   margin-bottom: 7px;
   display: flex;
   align-items: center;

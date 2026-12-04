@@ -14,20 +14,23 @@
   <!-- 搜索栏（#018：仅在「有结果且不在加载中」时吸顶；本页无详情态，条件少一项） -->
   <view class="search-section {{(searchResults.length > 0 && !loading) ? 'is-sticky' : ''}}" style="top: {{statusBarHeight + 44}}px">
     <view class="search-bar">
-      <!-- 输入框 + 自绘占位符（原因见 pages/home/home.wxml：原生 placeholder 与输入文字对不齐） -->
+      <!-- 输入框（#022 试验：占位符改回原生 placeholder，自绘层已移除，原因见 pages/home/home.wxml）。
+           disable-default-padding 关掉 iOS 原生 textarea 的默认内边距。 -->
       <view class="search-input-wrap">
         <textarea
           class="search-input"
           value="{{searchKeyword}}"
           maxlength="2000"
           auto-height
+          disable-default-padding="{{true}}"
+          placeholder="输入日语单词、句子或长文本，如：ありがとう"
+          placeholder-style="color:#808080;font-size:14px"
           fixed="{{false}}"
           focus="{{searchFocus}}"
           confirm-type="search"
           bindinput="onSearchInput"
           bindconfirm="handleSearch"
         />
-        <view wx:if="{{!searchKeyword}}" class="search-placeholder">输入日语单词、句子或长文本，如：ありがとう</view>
       </view>
       <!-- #019：清除图标替换原「查询」按钮；只在有内容时出现 -->
       <view wx:if="{{searchKeyword}}" class="search-clear" bindtap="clearKeyword">

@@ -28,3 +28,4 @@
 | 019 | `019-search-clear-result-page` | 查词搜索框改清除图标 + 查词结果独立成页（首页 → 结果页 → 单词详情）+ 「更多」菜单按词源分流（依赖后端 jp-dict-java #017） | L2 | verified | 2026-12-01 | — |
 | 020 | `020-word-detail-swipe-lock-y` | 单词详情页左右滑动切换时锁定纵向位移（固定水平平移） | L1 | verified | 2026-12-03 | — |
 | 021 | `021-review-empty-guide` | 复习页空态引导：未开始学习时引导去「全部词单」加词 | L2 | verified | 2026-12-04 | — |
+| 022 | `022-search-ios-textarea-align` | 搜索栏 iOS 真机渲染差异（关闭 textarea 原生内边距 + ✕ 贴末行 + 原生占位符） | L2 | verified | 2026-12-04 | — |

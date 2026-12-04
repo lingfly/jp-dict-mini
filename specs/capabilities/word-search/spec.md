@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-04
 ---
 
 # 能力：查词（word-search）
@@ -109,16 +109,21 @@ last_reviewed: 2026-12-03
 - **AC-WS-21** 当搜索框中存在至少一个字符（含空白字符）时，系统应在输入框右侧渲染清除图标 ✕
   （直径 20px 圆形底色 `#C0C4CC`、内部白色 ✕、热区 30×30px，`flex-shrink: 0`）；
   为空时该图标**整块不渲染**——不显示、不置灰、不占宽、不留空隙。
-  ✕ 的**垂直基准是输入框的最后一行文字**（不是整个输入框）：搜索栏 `align-items: flex-end`，
-  输入框上下各留 11px 内边距让单行文字在 44px 内垂直居中，✕ 用 `margin-bottom: 7px` 对准末行中心；
-  单行时末行即唯一那行，多行换行时 ✕ 跟着输入框增高往下走，始终贴住文字末尾那行。
-  搜索栏单行总高保持 60px 不变。
-- **AC-WS-54** 搜索框的占位符应与输入框**首行文字严格垂直对齐**（同一基线）。
-  微信原生 `textarea` 占位符贴内容区顶部渲染，不响应 `line-height` 的半行距、
-  也不响应 `placeholder-style` 的 padding，实测比输入框中心高约 4px；
-  因此占位符须**自绘**：叠加层 `top` 等于输入框的 `padding-top`、`line-height` 与
-  `font-size` 与输入框一致、`pointer-events: none` 保证点击穿透到输入框；
-  有输入内容时整块不渲染。
+  ✕ 的**垂直基准是输入框的最后一行文字**：搜索栏内容垂直居中（`align-items: center`），
+  ✕ 用 `align-self: flex-end` + `margin-bottom: 7px` 落在「内容底边 − 22px」；
+  输入框上下各留 11px 内边距，单行时文字被居中在内容高的一半（= 底边 − 22px），两条定位线重合、**零偏差**；
+  多行换行时 ✕ 跟着输入框底边往下走，始终贴住末行（误差 ≤3px，不随行数累积）。
+  搜索栏单行总高保持 60px，输入框本体 44px，**不得**用 `min-height` 撑高。
+  iOS 原生 `textarea` 必须加 `disable-default-padding`——原生默认内边距会把文字整体下推、
+  把输入框撑高（实测 44+22=66px），✕ 会因此掉到文字下面一整行。
+- **AC-WS-54** 搜索框的占位符由**微信原生 `placeholder`** 渲染（`placeholder` + `placeholder-style`：
+  颜色 `#808080`、字号 14px），**不**再叠自绘占位层。
+  原生占位符贴内容区顶部绘制、不响应 `line-height`，与输入文字允许存在 **≤4px 的垂直偏移**
+  （#019 曾为消除该偏移改为自绘，2026-12-04 的 `#022` 为消除组合输入重叠而改回原生并接受该偏移）。
+- **AC-WS-55** 当输入框有内容（**含输入法中尚未上屏的组合文字**）时，占位符由原生层隐藏；
+  搜索框**获得焦点但内容为空**时，占位符仍显示。
+  iOS 原生 `textarea` 在组合输入期间不触发 `bindinput`、也不暴露 composition 事件
+  （该事件仅 Skyline 渲染提供），因此"组合中也要让位"只能交给原生占位符自己完成。
 - **AC-WS-22** 当用户点击 ✕ 时，系统应清空输入并**保持输入焦点**，软键盘继续可用。
 - **AC-WS-23** 点击 ✕ **不得**发起查询请求、**不得**清空已展示的结果列表、**不得**弹出任何提示，
   也**不得**刷新或隐藏「最近查询」区块。
@@ -259,3 +264,4 @@ last_reviewed: 2026-12-03
 | 2026-11-19 | `#017` 追加卡片**跟手拖动**与滑出/滑入（AC-WS-19 / AC-WS-20），替换原先「松手后整块跳一下」的过渡 | `changes/017-word-detail-swipe/` |
 | 2026-12-02 | `#019` 搜索框右侧「查询」按钮换成 ✕ 清除图标（AC-WS-21 ~ AC-WS-27）；查词拆成首页 → 结果页 → 详情页三层，系统返回键逐级回退（AC-WS-28 ~ AC-WS-39）；「更多」菜单按词源与身份分流（AC-WS-40 ~ AC-WS-48）；删除后同步结果总数（AC-WS-49 ~ AC-WS-52）；同日修正两处界面缺陷：✕ 与输入首行对齐口径（AC-WS-21 补充）与详情页底栏对齐 `word-detail`（AC-WS-53）、搜索框占位符改为自绘以保证与输入文字对齐（AC-WS-54）。`pages/search-result/`、`pages/search-detail/`、`utils/searchStage.js` 纳入本能力 `owned_paths`；AC-WS-01 / AC-WS-08 相应改写 | `changes/019-search-clear-result-page/` |
 | 2026-12-03 | `#020` 词单入口单词详情页（`pages/word-detail`）左右滑动切换时锁定纵向滚动与页面弹性（`disableScroll: true` + `<scroll-view>` + `swipe.wxs` 视图层同步拦截），改为固定水平平移（补充强化 AC-WS-19） | `changes/020-word-detail-swipe-lock-y/` |
+| 2026-12-04 | `#022` iOS 真机三处渲染差异修正：① `disable-default-padding` 关闭原生 `textarea` 默认内边距；② ✕ 定位改为「搜索栏内容居中 + ✕ 单独贴底边」，与输入框真实高度解耦（AC-WS-21 重写，单行零偏差、多行 ≤3px）；③ 占位符改回**微信原生 `placeholder`**（AC-WS-54 重写），由原生层自动避让组合输入（新增 AC-WS-55） | `changes/022-search-ios-textarea-align/` |
