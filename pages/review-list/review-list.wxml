@@ -14,8 +14,18 @@
 
   <!-- 无复习任务时：今日复习详情（#008）或原有空闲/完成态 -->
   <view wx:elif="{{!currentWord && !loading}}" class="idle-state">
+    <!-- #021 未开始学习：引导去词单挑词加入学习（AC-01，优先于今日详情） -->
+    <view wx:if="{{learningStarted === false}}" class="idle-card card">
+      <view class="idle-icon">📖</view>
+      <text class="idle-title">还没有开始学习</text>
+      <text class="idle-desc">去词单里挑选单词加入学习，就可以开始复习了</text>
+      <button class="start-btn btn btn-primary" bindtap="goAddWords">
+        去添加单词
+      </button>
+    </view>
+
     <!-- 今日复习详情（AC-03）；接口失败时同版式、数值为「—」（AC-04） -->
-    <view wx:if="{{todayView}}" class="today-card card">
+    <view wx:elif="{{todayView}}" class="today-card card">
       <text class="today-date">{{todayView.dateText}}</text>
 
       <!-- 四档全 0：只说明今天没有复习记录（AC-10） -->

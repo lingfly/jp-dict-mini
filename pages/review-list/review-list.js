@@ -1,5 +1,5 @@
 // pages/review-list/review-list.js
-const { wordApi, userApi, authApi } = require('../../utils/api')
+const { wordApi, userApi, authApi, reviewApi } = require('../../utils/api')
 const fsrs = require('../../utils/fsrs/fsrs')
 const dataSource = require('../../utils/fsrs/dataSource')
 const { formatBadgeText } = require('../../utils/badge')
@@ -33,7 +33,9 @@ Page({
     collapseDefinitionOnReview: false,
     ratingPreviews: [], // 四级评分对应的下次复习时间
     todayView: null, // 今日复习详情（#008）：null = 尚未就绪
-    todayLoading: false // 今日详情取数中：用「加载中...」占位，避免闪旧完成页（#008 AC-12）
+    todayLoading: false, // 今日详情取数中：用「加载中...」占位，避免闪旧完成页（#008 AC-12）
+    // #021 是否已开始学习：null = 未知（未判定/失败） / false = 未开始（展示引导卡） / true = 已开始
+    learningStarted: null
   },
 
   // 本地 FSRS 队列调度状态
@@ -79,8 +81,15 @@ Page({
     // #019 AC-47 / AC-48：别处删除或重置过 → 只有"信号晚于上次拉取时间"才重拉，一次改动只拉一次。
     // AC-49：复习中重拉要 keepCurrent，避免盖掉正在看的卡片（见 initReview）。
     // 首次启动由 bootstrap 串行拉取，这里不重复请求。
+    // #021：复判排在重拉之后——避免与重拉队列并发，重复触发今日详情/队列请求。
     if (!this._booting && reviewQueueSignal.hasChangedSince(this._lastQueueRefreshAt)) {
-      this.initReview({ keepCurrent: true })
+      this.initReview({ keepCurrent: true }).then(() => {
+        if (!this.data.currentWord) this.refreshLearningStarted()
+      })
+    } else if (!this._booting && !this.data.loading && !this.data.currentWord) {
+      // #021 AC-07：队列为空时复判「是否已开始学习」（用户可能刚去词单加入学习回来）
+      // 放在 3 秒 due-count 去重之前：否则快速来回切 tab 时永远等不到复判
+      this.refreshLearningStarted()
     }
 
     // 每次显示时刷新今日复习数量（去重：与上次请求间隔 < 3s 则跳过）
@@ -113,6 +122,8 @@ Page({
   async bootstrap() {
     try {
       await this.loadLearningConfig()
+      // #021 AC-08：先判定「是否已开始学习」，再决定空态展示（判定期间 loading 占位，不闪引导卡）
+      await this.loadLearningStarted()
       await this.initReview()
     } finally {
       this._booting = false
@@ -138,6 +149,63 @@ Page({
       // 网络失败：参数用缓存/默认，卡片列表失败会走既有错误态
       console.error('[review-list] 加载学习配置失败，沿用本机参数:', e)
     }
+  },
+
+  /**
+   * #021 判定「是否已开始学习」：GET /api/review/learning-status 的 learnedCount
+   *
+   * 只有**数值型** `learnedCount` 才算有效口径：
+   *   0   → 未开始学习（空态展示引导卡）
+   *   >0  → 已开始学习（今日详情/完成态照旧）
+   * 缺失、null、字符串、非 200、请求失败 → null（未知），宁可不出引导也不误判老用户（AC-04）。
+   */
+  async loadLearningStarted() {
+    try {
+      const res = await reviewApi.getLearningStatus()
+      const learnedCount = res && res.code === 200 && res.data ? res.data.learnedCount : null
+      if (typeof learnedCount === 'number' && isFinite(learnedCount)) {
+        this.setData({ learningStarted: learnedCount > 0 })
+      } else {
+        console.warn('[review-list] 学习状态缺少有效的 learnedCount，引导按未知处理:', res && res.code)
+        this.setData({ learningStarted: null })
+      }
+    } catch (e) {
+      // 请求层已统一给出一次错误提示；引导降级为未知，页面按既有空态展示（AC-04）
+      console.error('[review-list] 获取学习状态失败，引导按未知处理:', e)
+      this.setData({ learningStarted: null })
+    }
+  },
+
+  /**
+   * #021 AC-07：回到复习页且队列为空时复判「是否已开始学习」
+   * 用户可能刚去词单加入学习：false → 其它值时立即补拉今日详情（有卡则继续复习，无卡则完成态）
+   */
+  async refreshLearningStarted() {
+    const before = this.data.learningStarted
+    await this.loadLearningStarted()
+    if (before === false && this.data.learningStarted !== false &&
+        !this.data.currentWord && this.queue.length === 0) {
+      this.loadTodayDetail()
+    }
+  },
+
+  /**
+   * #021 AC-09 ~ AC-12：空态引导 → 词单 Tab「全部」分类
+   *
+   * 落点通过 globalData 一次性传递（switchTab 不能带参数）；
+   * 切换失败必须清除落点，避免下次手动进词单页被意外切到「全部」。
+   */
+  goAddWords() {
+    const app = getApp()
+    app.globalData.wordlistLandingCategory = 'all'
+    wx.switchTab({
+      url: '/pages/wordlist/wordlist',
+      fail: (err) => {
+        console.error('[review-list] 切换到词单 Tab 失败:', err)
+        app.globalData.wordlistLandingCategory = null
+        wx.showToast({ title: '打开词单失败，请重试', icon: 'none' })
+      }
+    })
   },
 
   /**
@@ -175,10 +243,16 @@ Page({
 
       this.updateStats()
 
-      // 队列为空 → 显示空闲/完成态，并尝试展示今日复习详情（#008 触发点①）
+      // 队列为空 → 显示空闲/完成态
       if (this.queue.length === 0) {
         this.setData({ currentWord: null, wordDetail: null })
-        this.loadTodayDetail()
+        if (this.data.learningStarted === false) {
+          // #021 AC-01 / AC-05：未开始学习 → 空态由引导卡接管，不请求今日详情、不展示「今日暂无复习记录」
+          this.setData({ todayView: null, todayLoading: false })
+        } else {
+          // 已开始学习（或状态未知）→ 尝试展示今日复习详情（#008 触发点①）
+          this.loadTodayDetail()
+        }
       } else {
         await this.showCurrentCard()
       }
@@ -245,7 +319,10 @@ Page({
       wordType: item.type,
       hint: '',
       showAnswer: false,
-      ratingPreviews
+      ratingPreviews,
+      // #021：能出卡即说明已开始学习。否则「未开始」状态若滞后，
+      // 复习完成后的完成态会被引导卡盖掉（完成态与引导卡同属空态区，引导卡优先级更高）。
+      learningStarted: true
     })
     return true
   },

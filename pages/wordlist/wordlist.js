@@ -31,6 +31,8 @@ Page({
 
   onLoad() {
     this._fabDrag = createFabDrag(this, 'wordlistFabPos_v3', { w: 120, h: 46 }, 24)
+    // #021 先消费复习页落点，再首次拉列表：避免先按「我的」拉一次、再按「全部」拉一次
+    this.consumeLandingCategory()
     this.loadCategories()
     this.loadCurrentWordList()
     this.loadWordLists()
@@ -59,6 +61,29 @@ Page({
     this.loadCurrentWordList()
     // 退出词单详情页后回到 tabBar 页面，刷新复习角标（加词后角标在此可靠更新）
     getApp().updateReviewBadge()
+    // #021 AC-09 / AC-10 / AC-11：switchTab 复用本页时消费复习页落点，切「全部」并重拉列表
+    if (this.consumeLandingCategory()) {
+      this.loadWordLists()
+    }
+  },
+
+  /**
+   * #021 消费复习页「去添加单词」的一次性落点：
+   * 选中「全部」分类（「我的」「收藏」取消选中）、关闭更多菜单；返回是否消费到落点。
+   * 消费后立即清除全局标记，保证落点只生效一次（AC-11）。
+   */
+  consumeLandingCategory() {
+    const app = getApp()
+    if (!app.globalData || app.globalData.wordlistLandingCategory !== 'all') return false
+    app.globalData.wordlistLandingCategory = null
+    this.setData({
+      mineOnly: false,
+      favoriteOnly: false,
+      activeCategory: '',
+      activeMenuId: '',
+      activeMenuName: ''
+    })
+    return true
   },
 
   /** 下拉刷新：重新拉取分类、当前词单与词单列表 */

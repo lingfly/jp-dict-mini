@@ -6,7 +6,9 @@ App({
     token: null,
     userInfo: null,
     apiBaseUrl: config.apiBaseUrl, // API 基础地址（本地调试见 utils/config.local.js）
-    reviewListChangedAt: 0 // 复习列表最近一次变更时间（有新词加入复习时更新），review-list 页据此判断是否需要重新拉取
+    reviewListChangedAt: 0, // 复习列表最近一次变更时间（有新词加入复习时更新），review-list 页据此判断是否需要重新拉取
+    // #021 复习页「去添加单词」的一次性落点：'all' = 词单页下次显示时选中「全部」；消费后置 null
+    wordlistLandingCategory: null
   },
 
   // 登录去重锁：缓存在进行的登录 Promise，避免并发重复登录
