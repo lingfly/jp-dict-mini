@@ -49,6 +49,11 @@ page {
   opacity: 1;
   transition: transform 0.18s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 0.18s ease-out;
   will-change: transform, opacity;
+  /* #023：本卡片带 transform，自成层叠上下文，卡内一切都被关在里面。
+     要让「更多」菜单能点中，只能把整张卡片抬到遮罩之上（16）。
+     注意：不能用 fixed 遮罩盖卡片——transform 会把它变成卡片的包含块（已实测失效）。 */
+  position: relative;
+  z-index: 16;
 }
 
 .detail-content {
@@ -56,11 +61,12 @@ page {
 }
 
 /* 更多按钮容器（绝对定位在卡片右上角） */
+/* #023：必须大于卡内遮罩的 15（卡片已整体抬到 16，此处只需压住卡内遮罩） */
 .more-btn-wrap {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 10;
+  z-index: 16;
 }
 
 .more-btn {
@@ -108,6 +114,25 @@ page {
 
 .popup-menu-item-danger {
   color: #E64340;
+}
+
+/* ===== #023 点空白收起「更多」菜单的两层透明遮罩 =====
+   为什么是两层：卡片 .word-detail 带 transform，会成为 fixed 的包含块，
+   单个页面级 fixed 遮罩在卡片范围内失效（实测菜单仍点不动）。
+   因此卡内用 absolute（尺寸=卡片），卡片外留白用页面级 fixed。两层都完全透明。 */
+
+/* 卡内遮罩：z-index 必须低于 .more-btn-wrap(16)、高于卡片正文 */
+.card-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+}
+
+/* 页面级遮罩：z-index 必须低于整张卡片（.word-detail 已抬到 16） */
+.menu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
 }
 
 .detail-content {

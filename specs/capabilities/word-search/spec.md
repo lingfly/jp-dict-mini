@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-05
 ---
 
 # 能力：查词（word-search）
@@ -187,8 +187,14 @@ last_reviewed: 2026-12-04
 - **AC-WS-42** 当当前用户**不是管理员**时，菜单中**不得**渲染「删除单词」；其余项照常。
 - **AC-WS-43** 当详情展示的是 **AI 查词结果**时，系统应**完全不渲染**「更多」按钮（不留占位、不置灰）。
 - **AC-WS-44** 词单内查词页的详情态应提供与 AC-WS-40 ~ AC-WS-42 完全一致的菜单。
-- **AC-WS-45** 当「更多」菜单展开时，系统应渲染一个全屏透明遮罩（`position:fixed`、无背景色、层级在菜单之下），
+- **AC-WS-45** 当「更多」菜单展开时，系统应渲染一个全屏透明遮罩（`position:fixed`、无背景色），
   点击页面任意空白处关闭菜单；再点按钮或选中某项也应关闭。
+  **层级判据（`#023` 补充）**：菜单本体必须**高于**遮罩、遮罩**高于**页面正文，两者都**低于**
+  底部固定操作栏与自定义导航栏。可观测判定：点菜单项时命中的必须是菜单项本身（或其内部文字），
+  不得是遮罩——否则动作会被遮罩的「关闭菜单」吞掉，表现为「点删除没反应」。
+  另：`pages/word-detail` 的详情卡片带 `transform`（`#017`/`#020` 滑动平移），会成为 `fixed` 的包含块，
+  单层页面级遮罩在该页整张卡片范围内失效；该页采用「卡内 `absolute` 遮罩 + 页面级 `fixed` 遮罩」两层，
+  并让整张卡片高于两层遮罩。
 - **AC-WS-46** 三个页面的同名菜单项**文案逐字一致**，点击后进入同一个目标页。
 - **AC-WS-47** 「重新学习」应弹出二次确认（标题 `重新学习这个词？`、正文 `学习进度将归零，此操作不可撤销。`、
   确认 `重新学习`、取消 `取消`），确认后按 `fsrsCard.epoch` 提交重置；
@@ -265,3 +271,4 @@ last_reviewed: 2026-12-04
 | 2026-12-02 | `#019` 搜索框右侧「查询」按钮换成 ✕ 清除图标（AC-WS-21 ~ AC-WS-27）；查词拆成首页 → 结果页 → 详情页三层，系统返回键逐级回退（AC-WS-28 ~ AC-WS-39）；「更多」菜单按词源与身份分流（AC-WS-40 ~ AC-WS-48）；删除后同步结果总数（AC-WS-49 ~ AC-WS-52）；同日修正两处界面缺陷：✕ 与输入首行对齐口径（AC-WS-21 补充）与详情页底栏对齐 `word-detail`（AC-WS-53）、搜索框占位符改为自绘以保证与输入文字对齐（AC-WS-54）。`pages/search-result/`、`pages/search-detail/`、`utils/searchStage.js` 纳入本能力 `owned_paths`；AC-WS-01 / AC-WS-08 相应改写 | `changes/019-search-clear-result-page/` |
 | 2026-12-03 | `#020` 词单入口单词详情页（`pages/word-detail`）左右滑动切换时锁定纵向滚动与页面弹性（`disableScroll: true` + `<scroll-view>` + `swipe.wxs` 视图层同步拦截），改为固定水平平移（补充强化 AC-WS-19） | `changes/020-word-detail-swipe-lock-y/` |
 | 2026-12-04 | `#022` iOS 真机三处渲染差异修正：① `disable-default-padding` 关闭原生 `textarea` 默认内边距；② ✕ 定位改为「搜索栏内容居中 + ✕ 单独贴底边」，与输入框真实高度解耦（AC-WS-21 重写，单行零偏差、多行 ≤3px）；③ 占位符改回**微信原生 `placeholder`**（AC-WS-54 重写），由原生层自动避让组合输入（新增 AC-WS-55） | `changes/022-search-ios-textarea-align/` |
+| 2026-12-05 | `#023` 修复「更多」菜单被透明遮罩整体盖住、四个菜单项全部点不动（删除/纠错/重新学习均无反应）：`#019` 引入的 `.menu-mask`(15) 高于 `.more-btn-wrap`(10)，而菜单本体因父级层叠上下文抬不出去。三页 `.more-btn-wrap` 抬到 16；`pages/word-detail` 补「点空白关闭」（卡片抬到 16 + 卡内 `absolute` 遮罩 + 页面级 `fixed` 遮罩，因为该卡片带 `transform` 使单层 `fixed` 失效）。AC-WS-45 补充层级判据 | `changes/023-more-menu-mask-layering/` |

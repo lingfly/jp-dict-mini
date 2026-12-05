@@ -125,10 +125,17 @@
         </view>
       </view>
 
+      <!-- #023 卡内遮罩：点卡片空白处收起「更多」菜单。
+           卡片整体带 transform，页面级 fixed 遮罩会被它当成包含块而失效（实测），
+           所以卡内单独放一层 absolute 遮罩，页面留白处再放一层（见下方 .menu-mask）。 -->
+      <view wx:if="{{showMenu}}" class="card-mask" bindtap="closeMenu"></view>
     </view>
   </view>
     </view>
   </scroll-view>
+
+  <!-- #023 页面级遮罩：点卡片外空白处收起菜单（与查词详情页同形，同样透明） -->
+  <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
 
   <!-- 底部操作栏：加入词单 + 收藏 -->
   <view wx:if="{{wordDetail}}" class="join-bar">

@@ -75,11 +75,14 @@
 }
 
 /* 更多按钮容器（绝对定位在卡片右上角） */
+/* #023：z-index 必须大于 .menu-mask 的 15。
+   本容器带 z-index 会建立层叠上下文，内部 .popup-menu(z-index:20) 出不去——
+   所以抬菜单本体没有用，只有抬这里才生效；否则遮罩会整块盖住菜单（点删除无反应）。 */
 .more-btn-wrap {
   position: absolute;
   top: 12px;
   right: 12px;
-  z-index: 10;
+  z-index: 16;
 }
 
 .more-btn {
