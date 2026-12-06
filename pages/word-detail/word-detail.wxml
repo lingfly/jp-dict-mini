@@ -131,11 +131,13 @@
       <view wx:if="{{showMenu}}" class="card-mask" bindtap="closeMenu"></view>
     </view>
   </view>
+    <!-- #023 页面级遮罩：点卡片外空白处收起菜单（与查词详情页同形，同样透明）。
+         #024：必须放在 .detail-page 内、与卡片同处 scroll-view 的层叠上下文。
+         若放在 scroll-view 之外，scroll-view 自成层叠上下文会把卡片(z16)关在里面，
+         页面级遮罩(z15)反而盖住整张卡片和菜单，导致菜单项点不动。 -->
+    <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
     </view>
   </scroll-view>
-
-  <!-- #023 页面级遮罩：点卡片外空白处收起菜单（与查词详情页同形，同样透明） -->
-  <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
 
   <!-- 底部操作栏：加入词单 + 收藏 -->
   <view wx:if="{{wordDetail}}" class="join-bar">

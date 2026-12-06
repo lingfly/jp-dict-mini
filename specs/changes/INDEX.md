@@ -30,3 +30,4 @@
 | 021 | `021-review-empty-guide` | 复习页空态引导：未开始学习时引导去「全部词单」加词 | L2 | verified | 2026-12-04 | — |
 | 022 | `022-search-ios-textarea-align` | 搜索栏 iOS 真机渲染差异（关闭 textarea 原生内边距 + ✕ 贴末行 + 原生占位符） | L2 | verified | 2026-12-04 | — |
 | 023 | `023-more-menu-mask-layering` | 「更多」菜单被透明遮罩整体盖住导致点删除无反应（四页同源层级修复） | L2 | verified | 2026-12-05 | — |
+| 024 | `024-word-detail-menu-tap` | 词单入口单词详情页「更多」菜单项点不动（遮罩与菜单跨层叠上下文） | L1 | approved | 2026-12-06 | — |

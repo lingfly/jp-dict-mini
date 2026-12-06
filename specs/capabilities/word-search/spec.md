@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-05
+last_reviewed: 2026-12-06
 ---
 
 # 能力：查词（word-search）
@@ -195,6 +195,12 @@ last_reviewed: 2026-12-05
   另：`pages/word-detail` 的详情卡片带 `transform`（`#017`/`#020` 滑动平移），会成为 `fixed` 的包含块，
   单层页面级遮罩在该页整张卡片范围内失效；该页采用「卡内 `absolute` 遮罩 + 页面级 `fixed` 遮罩」两层，
   并让整张卡片高于两层遮罩。
+  **同层叠上下文判据（`#024` 补充）**：上述 z-index 数值比较只有在遮罩与菜单处于**同一层叠上下文**时才成立。
+  `pages/word-detail` 整页内容位于 `scroll-view` 内，该滚动容器在真机上自成层叠上下文；因此页面级遮罩
+  必须挂在滚动容器**内部**（与详情卡片同级），不能是滚动容器的兄弟节点，否则遮罩（`z-index:15`）
+  会盖住被滚动容器关在里面的卡片与菜单（`z-index:16`），使四个菜单项全部点不动。可观测判定：
+  从「词单 → 分组 → 点单词」进入详情，展开菜单后点「重新学习」必须弹出二次确认框，
+  而不是菜单静默收起。
 - **AC-WS-46** 三个页面的同名菜单项**文案逐字一致**，点击后进入同一个目标页。
 - **AC-WS-47** 「重新学习」应弹出二次确认（标题 `重新学习这个词？`、正文 `学习进度将归零，此操作不可撤销。`、
   确认 `重新学习`、取消 `取消`），确认后按 `fsrsCard.epoch` 提交重置；
@@ -272,3 +278,4 @@ last_reviewed: 2026-12-05
 | 2026-12-03 | `#020` 词单入口单词详情页（`pages/word-detail`）左右滑动切换时锁定纵向滚动与页面弹性（`disableScroll: true` + `<scroll-view>` + `swipe.wxs` 视图层同步拦截），改为固定水平平移（补充强化 AC-WS-19） | `changes/020-word-detail-swipe-lock-y/` |
 | 2026-12-04 | `#022` iOS 真机三处渲染差异修正：① `disable-default-padding` 关闭原生 `textarea` 默认内边距；② ✕ 定位改为「搜索栏内容居中 + ✕ 单独贴底边」，与输入框真实高度解耦（AC-WS-21 重写，单行零偏差、多行 ≤3px）；③ 占位符改回**微信原生 `placeholder`**（AC-WS-54 重写），由原生层自动避让组合输入（新增 AC-WS-55） | `changes/022-search-ios-textarea-align/` |
 | 2026-12-05 | `#023` 修复「更多」菜单被透明遮罩整体盖住、四个菜单项全部点不动（删除/纠错/重新学习均无反应）：`#019` 引入的 `.menu-mask`(15) 高于 `.more-btn-wrap`(10)，而菜单本体因父级层叠上下文抬不出去。三页 `.more-btn-wrap` 抬到 16；`pages/word-detail` 补「点空白关闭」（卡片抬到 16 + 卡内 `absolute` 遮罩 + 页面级 `fixed` 遮罩，因为该卡片带 `transform` 使单层 `fixed` 失效）。AC-WS-45 补充层级判据 | `changes/023-more-menu-mask-layering/` |
+| 2026-12-06 | `#024` 修复词单入口详情页（`pages/word-detail`）「更多」菜单**能弹出但菜单项点不动**：`#023` 加的页面级 `.menu-mask` 是 `scroll-view` 的兄弟，真机上滚动容器自成层叠上下文把卡片（z16）关在里面，遮罩（z15）反而盖住菜单。把页面级遮罩移入 `scroll-view` 内（与卡片同级），使层级比较在同一上下文成立。AC-WS-45 补充「同层叠上下文」判据 | `changes/024-word-detail-menu-tap/` |
