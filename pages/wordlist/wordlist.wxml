@@ -189,7 +189,8 @@
           <text class="dialog-picker-value">{{categoryLabels[createCategoryIndex] || '请选择分类'}}</text>
         </view>
       </picker>
-      <view class="dialog-public-row" bindtap="togglePublic">
+      <!-- 合规 #026：非管理员不得创建公开词单 / 不得改公开状态，此行仅管理员渲染；还原时删除下方 wx:if 即可 -->
+      <view wx:if="{{isAdmin}}" class="dialog-public-row" bindtap="togglePublic">
         <text class="dialog-public-label">公开词单</text>
         <switch class="dialog-switch" checked="{{createIsPublic}}" color="#5B8C7D" />
       </view>
