@@ -519,6 +519,11 @@ Page({
     this.setData({ showMenu: !this.data.showMenu })
   },
 
+  /** #023 点空白处收起更多菜单（卡内与页面级两层遮罩共用） */
+  closeMenu() {
+    this.setData({ showMenu: false })
+  },
+
   /* ===== 重新学习（#013 AC-14 / AC-15 / AC-16） ===== */
 
   /**

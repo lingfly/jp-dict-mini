@@ -125,8 +125,17 @@
         </view>
       </view>
 
+      <!-- #023 卡内遮罩：点卡片空白处收起「更多」菜单。
+           卡片整体带 transform，页面级 fixed 遮罩会被它当成包含块而失效（实测），
+           所以卡内单独放一层 absolute 遮罩，页面留白处再放一层（见下方 .menu-mask）。 -->
+      <view wx:if="{{showMenu}}" class="card-mask" bindtap="closeMenu"></view>
     </view>
   </view>
+    <!-- #023 页面级遮罩：点卡片外空白处收起菜单（与查词详情页同形，同样透明）。
+         #024：必须放在 .detail-page 内、与卡片同处 scroll-view 的层叠上下文。
+         若放在 scroll-view 之外，scroll-view 自成层叠上下文会把卡片(z16)关在里面，
+         页面级遮罩(z15)反而盖住整张卡片和菜单，导致菜单项点不动。 -->
+    <view wx:if="{{showMenu}}" class="menu-mask" bindtap="closeMenu"></view>
     </view>
   </scroll-view>
 
