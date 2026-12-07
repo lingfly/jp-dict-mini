@@ -46,8 +46,8 @@
         </view>
         <!-- 弹出菜单 -->
         <view wx:if="{{showMenu}}" class="popup-menu" catchtap="">
-          <!-- #013 AC-14：第一项，位于「单词纠错」之上 -->
-          <view class="popup-menu-item" bindtap="openResetConfirm">
+          <!-- #013 AC-14：第一项，位于「单词纠错」之上；#025：仅在学习列表（fsrsCard 非空）时渲染 -->
+          <view wx:if="{{canReset}}" class="popup-menu-item" bindtap="openResetConfirm">
             <text>重新学习</text>
           </view>
           <view class="popup-menu-item" bindtap="goCorrection">

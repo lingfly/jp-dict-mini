@@ -57,6 +57,6 @@
   <!-- 空状态 -->
   <view class="empty-lookup">
     <view class="empty-icon">🔍</view>
-    <text class="empty-text">输入日语单词开始查询，查不到时可以使用<text class="empty-highlight">AI查词</text>，支持使用汉字、假名、中文意思等配合查询</text>
+    <text class="empty-text">输入日语单词开始查询</text>
   </view>
 </view>

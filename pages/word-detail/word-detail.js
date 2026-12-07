@@ -23,6 +23,8 @@ Page({
     currentAudio: null,
     collapseDefinitionOnQuery: false,
     showMenu: false,
+    // #025 是否渲染「重新学习」：仅当该词在当前用户学习列表（fsrsCard 非空，与另两页同口径）
+    canReset: false,
     // 是否为管理员（可删除单词）
     isAdmin: false,
     // 收藏状态（是否在默认收藏夹中）
@@ -434,6 +436,8 @@ Page({
       wordDetail: detail,
       wordId,
       loading: false,
+      // #025 AC-01/02：未学词（fsrsCard 为空/缺失、未登录）不渲染「重新学习」，口径与另两页一致
+      canReset: detail.fsrsCard != null,
       expandedSense: initialExpanded,
       navIndex: targetIndex,
       swiping: false,
