@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-08
 ---
 
 # 能力：查词（word-search）
@@ -284,3 +284,4 @@ last_reviewed: 2026-12-07
 | 2026-12-05 | `#023` 修复「更多」菜单被透明遮罩整体盖住、四个菜单项全部点不动（删除/纠错/重新学习均无反应）：`#019` 引入的 `.menu-mask`(15) 高于 `.more-btn-wrap`(10)，而菜单本体因父级层叠上下文抬不出去。三页 `.more-btn-wrap` 抬到 16；`pages/word-detail` 补「点空白关闭」（卡片抬到 16 + 卡内 `absolute` 遮罩 + 页面级 `fixed` 遮罩，因为该卡片带 `transform` 使单层 `fixed` 失效）。AC-WS-45 补充层级判据 | `changes/023-more-menu-mask-layering/` |
 | 2026-12-06 | `#024` 修复词单入口详情页（`pages/word-detail`）「更多」菜单**能弹出但菜单项点不动**：`#023` 加的页面级 `.menu-mask` 是 `scroll-view` 的兄弟，真机上滚动容器自成层叠上下文把卡片（z16）关在里面，遮罩（z15）反而盖住菜单。把页面级遮罩移入 `scroll-view` 内（与卡片同级），使层级比较在同一上下文成立。AC-WS-45 补充「同层叠上下文」判据 | `changes/024-word-detail-menu-tap/` |
 | 2026-12-07 | `#025` 词单入口详情页（`pages/word-detail`）「重新学习」此前无条件渲染，未学词（`fsrsCard` 为空）点开菜单也看得见、点了必报 3001。补 `canReset`（`fsrsCard != null`）显隐条件，与另两页同口径；AC-WS-41 适用范围补齐到本页。后端无需改动 | `changes/025-word-detail-reset-gating/` |
+| 2026-12-08 | `#027` 修复词单内查词页（`pages/wordlist-add-search`）点 `✕` 清空输入后未重新弹起键盘：`searchAutoFocus` 进页置 `true` 后从未复位，导致 `focus="{{searchAutoFocus \|\| searchFocus}}"` 恒为 `true`、无法产生 `false → true` 跳变。统一为单字段 `searchFocus` 并在 `onUnload` 补齐 `_searchFocusTimer` 清理，使本页与首页/结果页一致落实 AC-WS-22（同时保持 AC-WS-15 进页自动聚焦一次不变） | `changes/027-wordlist-search-clear-focus/` |

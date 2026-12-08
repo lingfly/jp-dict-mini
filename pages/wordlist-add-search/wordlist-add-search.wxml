@@ -30,7 +30,7 @@
           placeholder="输入日语单词、句子或长文本，如：ありがとう"
           placeholder-style="color:#808080;font-size:14px"
           fixed="{{false}}"
-          focus="{{searchAutoFocus || searchFocus}}"
+          focus="{{searchFocus}}"
           confirm-type="search"
           bindinput="onSearchInput"
           bindconfirm="handleSearch"

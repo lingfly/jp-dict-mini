@@ -31,9 +31,8 @@ Page({
 
     // 搜索
     searchKeyword: '',
-    // #016 进入页面自动聚焦搜索框（由 onReady 延迟置 true，驱动 WXML 的 focus 属性）
-    searchAutoFocus: false,
-    // #019 点 ✕ 清空后的重新聚焦（与 searchAutoFocus 分开：后者只管进页那一次）
+    // #016 / #019 / #027 统一驱动 textarea 的 focus：
+    // onReady 延迟置 true（进页自动弹键盘）；点 ✕ 时先置 false 再延迟置 true 触发重新聚焦
     searchFocus: false,
     // #019 查询失败态：为真时结果区展示提示 +「重试」
     searchFailed: false,
@@ -192,15 +191,19 @@ Page({
   onReady() {
     this._autoFocusTimer = setTimeout(() => {
       this._autoFocusTimer = null
-      this.setData({ searchAutoFocus: true })
+      this.setData({ searchFocus: true })
     }, 300)
   },
 
   onUnload() {
-    // #016 延迟聚焦的定时器可能还没触发就退出页面，先清掉，避免对已卸载页面 setData
+    // #016 / #027 延迟聚焦定时器可能还没触发就退出页面，先清掉，避免对已卸载页面 setData
     if (this._autoFocusTimer) {
       clearTimeout(this._autoFocusTimer)
       this._autoFocusTimer = null
+    }
+    if (this._searchFocusTimer) {
+      clearTimeout(this._searchFocusTimer)
+      this._searchFocusTimer = null
     }
     // #018 返回列表的滚动校正定时器同理
     if (this._scrollCorrectTimer) {
@@ -317,10 +320,15 @@ Page({
   },
 
   /**
-   * #019 清除输入：只清关键词 + 重新聚焦，不清结果、不发请求、不弹提示（AC-03 / AC-04）。
+   * #019 / #027 清除输入：只清关键词 + 重新聚焦，不清结果、不发请求、不弹提示（AC-03 / AC-04）。
    * 不复用 clearSearch —— 那个会连结果一起清，语义相反。
+   * 重聚焦必须先置 false 再延迟置 true：同一个值连续赋 true 不会触发原生组件重新聚焦（#016 结论）。
    */
   clearKeyword() {
+    if (this._autoFocusTimer) {
+      clearTimeout(this._autoFocusTimer)
+      this._autoFocusTimer = null
+    }
     this.setData({ searchKeyword: '', searchFocus: false, searchFailed: false })
     if (this._searchFocusTimer) clearTimeout(this._searchFocusTimer)
     this._searchFocusTimer = setTimeout(() => {

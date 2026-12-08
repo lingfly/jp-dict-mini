@@ -33,3 +33,4 @@
 | 024 | `024-word-detail-menu-tap` | 词单入口单词详情页「更多」菜单项点不动（遮罩与菜单跨层叠上下文） | L1 | approved | 2026-12-06 | — |
 | 025 | `025-word-detail-reset-gating` | 词单单词详情页「重新学习」对未学习词误展示（与另两页显隐口径对齐） | L1 | approved | 2026-12-07 | — |
 | 026 | `026-wordlist-public-admin-only` | 词单「公开」开关仅管理员可见（合规临时限制 · 可还原） | L1 | approved | 2026-12-07 | — |
+| 027 | `027-wordlist-search-clear-focus` | 词单内查词页点 ✕ 清空后未重新弹起键盘 | L1 | verified | 2026-12-08 | — |
