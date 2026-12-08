@@ -11,7 +11,7 @@
   </view>
 </view>
 
-<view class="home-page" style="padding-top: {{statusBarHeight + 44 + 16}}px;">
+<view class="home-page" style="padding-top: {{statusBarHeight + 44 + 12}}px;">
   <!-- 加载中 -->
   <view wx:if="{{loading}}" class="loading-state">
     <text>加载中...</text>

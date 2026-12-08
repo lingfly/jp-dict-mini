@@ -64,7 +64,7 @@
 
 /* 单词详情 */
 .word-detail {
-  margin-top: 12px;
+  margin-top: 0;
   /* 为底部固定操作栏预留高度：12 + 46 + 12 = 70，再加安全区；
      取 100px 与 pages/word-detail 一致，避免最后一行内容被按钮盖住。 */
   padding-bottom: 100px;
