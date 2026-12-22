@@ -1,5 +1,7 @@
 <!-- pages/search-detail/search-detail.wxml -->
 <!-- #019 查词详情页：结果页 → 本页。只渲染单词详情与底部操作栏；返回键回结果页。 -->
+<!-- #029 弹层打开期间锁定底层原生页面滚动，防止上下滑动词单列表时穿透滚动详情页 -->
+<page-meta page-style="{{(showJoin || showResetConfirm) ? 'overflow: hidden;' : ''}}" />
 <wxs module="helper" src="./helper.wxs"></wxs>
 
 <!-- 自定义导航栏 -->
@@ -141,11 +143,11 @@
     </view>
   </view>
 
-  <!-- ===== 加入词单弹层 ===== -->
+  <!-- ===== 加入词单弹层（#029：遮罩/头/尾拦截 touchmove，page-meta 同步锁定底层页面滚动） ===== -->
   <view wx:if="{{showJoin}}" class="join-ov">
-    <view class="join-mask" bindtap="closeJoin"></view>
+    <view class="join-mask" bindtap="closeJoin" catchtouchmove="noop"></view>
     <view class="join-sheet" catchtap="noop">
-      <view class="join-h">
+      <view class="join-h" catchtouchmove="noop">
         <view class="join-h-main">
           <view class="join-t">加入词单</view>
           <view class="join-s">原位置已勾选 · 再点一次可取消</view>
@@ -202,7 +204,7 @@
         </block>
       </scroll-view>
 
-      <view class="join-f">
+      <view class="join-f" catchtouchmove="noop">
         <view wx:if="{{joinHint}}" class="jhint">{{joinHint}}</view>
         <view class="join-go {{joinCanGo ? '' : 'disabled'}}" bindtap="confirmJoin">{{joinGoText}}</view>
       </view>

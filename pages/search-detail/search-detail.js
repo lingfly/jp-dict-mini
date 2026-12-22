@@ -164,6 +164,20 @@ Page({
   /** 阻止弹层内容区域点击冒泡 */
   noop() {},
 
+  /** #029 记录底层详情页滚动位置（纯实例字段、无 setData 开销），用于关闭弹层后防 iOS 跳顶还原 */
+  onPageScroll(e) {
+    if (!this.data.showJoin && !this.data.showResetConfirm) {
+      this._pageScrollTop = e.scrollTop
+    }
+  },
+
+  _restoreScrollPosition() {
+    const saved = this._savedScrollTop || 0
+    if (saved > 0) {
+      wx.pageScrollTo({ scrollTop: saved, duration: 0 })
+    }
+  },
+
   /** 进入单词纠错页面 */
   goCorrection() {
     this.setData({ showMenu: false })
@@ -220,11 +234,14 @@ Page({
   /* ===== #019 重新学习（仅普通词且在学习列表时可见） ===== */
 
   openResetConfirm() {
+    this._savedScrollTop = this._pageScrollTop || 0
     this.setData({ showMenu: false, showResetConfirm: true })
   },
 
   cancelReset() {
-    this.setData({ showResetConfirm: false })
+    this.setData({ showResetConfirm: false }, () => {
+      this._restoreScrollPosition()
+    })
   },
 
   async confirmReset() {
@@ -653,6 +670,7 @@ Page({
       wx.showToast({ title: '单词信息缺失', icon: 'none' })
       return
     }
+    this._savedScrollTop = this._pageScrollTop || 0
     this.setData({ showJoin: true, joinLoading: true, joinScrollInto: '' })
     this._targetWordListId = null
     this._targetGroupId = null
@@ -706,12 +724,12 @@ Page({
         })
       } else {
         wx.showToast({ title: res.message || '获取词单失败', icon: 'none' })
-        this.setData({ showJoin: false })
+        this.setData({ showJoin: false }, () => this._restoreScrollPosition())
       }
     } catch (e) {
       console.error('打开加入词单失败:', e)
       wx.showToast({ title: '获取词单失败', icon: 'none' })
-      this.setData({ showJoin: false })
+      this.setData({ showJoin: false }, () => this._restoreScrollPosition())
     } finally {
       this.setData({ joinLoading: false })
       this.buildJoinView()
@@ -816,7 +834,9 @@ Page({
   closeJoin() {
     this._targetWordListId = null
     this._targetGroupId = null
-    this.setData({ showJoin: false, joinScrollInto: '' })
+    this.setData({ showJoin: false, joinScrollInto: '' }, () => {
+      this._restoreScrollPosition()
+    })
   },
 
   async confirmJoin() {
@@ -836,7 +856,9 @@ Page({
       const res = await groupSource.updateRelations(wordId, targets)
       wx.hideLoading()
       if (res.code === 200) {
-        this.setData({ showJoin: false })
+        this.setData({ showJoin: false }, () => {
+          this._restoreScrollPosition()
+        })
         wx.showToast({ title: '已更新词单', icon: 'success' })
       } else {
         wx.showToast({ title: res.message || '加入失败', icon: 'none' })

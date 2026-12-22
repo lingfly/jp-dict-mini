@@ -468,8 +468,11 @@ page {
 }
 
 .join-b {
-  overflow: hidden;
-  max-height: 52vh;
+  /* #029：scroll-view 竖向滚动须给确定高度，避免仅 max-height 时 iOS 偶发手势穿透到底层详情页 */
+  width: 100%;
+  height: 52vh;
+  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 
 .join-loading {
