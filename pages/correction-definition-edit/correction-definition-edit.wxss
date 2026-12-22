@@ -113,6 +113,9 @@
   font-weight: 600;
   color: #303133;
   flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  word-break: break-all;
 }
 
 /* 可编辑标题输入框 */
@@ -167,6 +170,10 @@
 .def-card.deleted .def-title,
 .def-card.deleted .def-title-input {
   color: #C0C4CC;
+}
+
+.def-card.deleted .def-title {
+  text-decoration: line-through;
 }
 
 .def-card.deleted .def-textarea,
@@ -298,11 +305,12 @@
 
 .def-textarea {
   width: 100%;
-  min-height: 60px;
+  min-height: 36px;
   padding: 8px 10px;
   background: #F5F7FA;
   border-radius: 6px;
   font-size: 13px;
+  line-height: 20px;
   box-sizing: border-box;
 }
 

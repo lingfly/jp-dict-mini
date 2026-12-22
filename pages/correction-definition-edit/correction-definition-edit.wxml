@@ -22,21 +22,28 @@
         >
           <view class="def-header" data-index="{{idx}}" bindtap="toggleDefExpand">
             <text class="def-index">{{idx + 1}}</text>
-            <input
-              class="def-title-input"
-              value="{{item.definitionCn}}"
-              data-index="{{idx}}"
-              data-field="definitionCn"
-              bindinput="onDefFieldInput"
-              catchtap=""
-              placeholder="请输入中文释义"
-              disabled="{{item.deleted}}"
-            />
+            <text class="def-title">{{item.originalDefinitionCn || '未填写中文释义'}}</text>
             <text class="def-delete-btn" data-index="{{idx}}" catchtap="toggleDeleteDef">{{item.deleted ? '撤销删除' : '删除'}}</text>
             <text class="def-toggle {{item.expanded ? 'expanded' : ''}}">▼</text>
           </view>
 
           <view wx:if="{{item.expanded}}" class="def-body">
+            <view class="def-field">
+              <text class="def-field-label">中文释义 *</text>
+              <textarea
+                class="def-textarea"
+                value="{{item.definitionCn}}"
+                data-index="{{idx}}"
+                data-field="definitionCn"
+                bindinput="onDefFieldInput"
+                placeholder="请输入中文释义"
+                auto-height
+                disable-default-padding="{{true}}"
+                maxlength="500"
+                disabled="{{item.deleted}}"
+              />
+            </view>
+
             <view class="def-field">
               <text class="def-field-label">用法说明</text>
               <textarea
@@ -47,6 +54,7 @@
                 bindinput="onDefFieldInput"
                 placeholder="请输入用法说明（可选）"
                 auto-height
+                disable-default-padding="{{true}}"
                 maxlength="500"
                 disabled="{{item.deleted}}"
               />
@@ -62,6 +70,7 @@
                 bindinput="onDefFieldInput"
                 placeholder="请输入注意事项（可选）"
                 auto-height
+                disable-default-padding="{{true}}"
                 maxlength="500"
                 disabled="{{item.deleted}}"
               />
@@ -199,7 +208,7 @@
 
       <view class="form-item">
         <text class="form-label">补充说明</text>
-        <textarea class="form-textarea" value="{{defRemark}}" bindinput="onDefRemarkInput" placeholder="请说明需要纠正的内容及原因" auto-height maxlength="500" />
+        <textarea class="form-textarea" value="{{defRemark}}" bindinput="onDefRemarkInput" placeholder="请说明释义有误的地方及原因（若不确定如何改写，也可只填此处提交）" auto-height maxlength="500" />
       </view>
 
       <button class="submit-btn" bindtap="submitUpdate" disabled="{{submitting}}" loading="{{submitting}}">提交修改</button>

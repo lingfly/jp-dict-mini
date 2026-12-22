@@ -213,7 +213,7 @@
         </view>
       </view>
     </view>
-    <view wx:else class="empty-mini">暂无纠错内容</view>
+    <view wx:else class="empty-mini">{{item.remark ? '仅提交了补充说明，未修改具体释义' : '暂无纠错内容'}}</view>
   </view>
 
   <!-- 底部悬浮操作栏 -->

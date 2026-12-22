@@ -443,9 +443,10 @@ const correctionApi = {
     return get(`/api/correction/definition/${correctionId}`)
   },
 
-  // 修改自己提交的释义纠错（仅 pending/rejected 状态）
-  updateDefinition(correctionId, items) {
-    return put(`/api/correction/definition/${correctionId}`, { items })
+  // 修改自己提交的释义纠错（仅 pending/rejected 状态；#030 支持传 { items, remark }，兼容旧数组传参）
+  updateDefinition(correctionId, data) {
+    const body = Array.isArray(data) ? { items: data } : (data || {})
+    return put(`/api/correction/definition/${correctionId}`, body)
   },
 
   // 删除自己提交的释义纠错（仅 pending/rejected 状态）

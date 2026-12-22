@@ -20,13 +20,18 @@
       data-index="{{idx}}"
       bindtap="goDetail"
     >
-      <view class="audit-word">
-        <text class="word-kanji">{{item.wordKanji}}</text>
-        <text wx:if="{{item.wordKana}}" class="word-kana">{{item.wordKana}}</text>
-      </view>
-      <view class="audit-summary">
-        <text class="change-tag">释义纠错</text>
-        <text wx:if="{{item.correctionItems && item.correctionItems.length > 0}}" class="count-tag">{{item.correctionItems.length}} 项</text>
+      <view class="audit-main">
+        <view class="audit-top">
+          <view class="audit-word">
+            <text class="word-kanji">{{item.wordKanji}}</text>
+            <text wx:if="{{item.wordKana}}" class="word-kana">{{item.wordKana}}</text>
+          </view>
+          <view class="audit-summary">
+            <text class="change-tag">释义纠错</text>
+            <text wx:if="{{item.correctionItems && item.correctionItems.length > 0}}" class="count-tag">{{item.correctionItems.length}} 项</text>
+          </view>
+        </view>
+        <view wx:if="{{item.remark}}" class="audit-remark">说明：{{item.remark}}</view>
       </view>
       <view class="audit-arrow">›</view>
     </view>

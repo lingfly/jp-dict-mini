@@ -35,6 +35,7 @@ Page({
         if (res.data.definitions) {
           const defItems = res.data.definitions.map(d => ({
             definitionId: d.id,
+            originalDefinitionCn: d.definitionCn || '',
             definitionCn: d.definitionCn || '',
             usage: d.usage || '',
             note: d.note || '',
@@ -250,28 +251,34 @@ Page({
     let sortOrder = 0
 
     // 现有释义：删除 / 修改（未删除的按顺序占位）
-    defItems.forEach(item => {
+    for (let i = 0; i < defItems.length; i++) {
+      const item = defItems[i]
       if (item.deleted) {
         if (item.dirty) {
           items.push({ operationType: 'DELETE', definitionId: item.definitionId })
         }
-        return
+        continue
       }
       const currentSort = sortOrder
       sortOrder++
       if (item.dirty || this._hasExampleChanges(item)) {
+        const cn = item.definitionCn ? item.definitionCn.trim() : ''
+        if (!cn) {
+          wx.showToast({ title: `第 ${i + 1} 条中文释义不能为空`, icon: 'none' })
+          return
+        }
         const examples = this._buildExampleItems(item)
         items.push({
           operationType: 'UPDATE',
           definitionId: item.definitionId,
-          definitionCn: item.definitionCn.trim(),
+          definitionCn: cn,
           usage: item.usage || undefined,
           note: item.note || undefined,
           sortOrder: currentSort,
           examples: examples.length > 0 ? examples : undefined
         })
       }
-    })
+    }
 
     // 新增释义
     defNewItems.forEach(item => {
@@ -288,8 +295,9 @@ Page({
       }
     })
 
-    if (items.length === 0) {
-      wx.showToast({ title: '请至少修改或新增一处释义', icon: 'none' })
+    const trimmedRemark = defRemark ? defRemark.trim() : ''
+    if (items.length === 0 && !trimmedRemark) {
+      wx.showToast({ title: '请至少修改一处释义或填写补充说明', icon: 'none' })
       return
     }
 
@@ -298,7 +306,7 @@ Page({
     try {
       const data = {
         wordId: wordId,
-        remark: defRemark ? defRemark.trim() : undefined,
+        remark: trimmedRemark || undefined,
         items: items
       }
       const res = await correctionApi.submitDefinition(data)

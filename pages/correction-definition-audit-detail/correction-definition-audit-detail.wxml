@@ -23,6 +23,12 @@
     </view>
   </view>
 
+  <!-- 纠错说明（#030 补齐展示用户填写的补充说明） -->
+  <view wx:if="{{item.remark}}" class="remark-section card">
+    <text class="section-title">纠错说明</text>
+    <text class="remark-text">{{item.remark}}</text>
+  </view>
+
   <!-- 用户提交的纠错内容 -->
   <view class="compare-section card">
     <text class="section-title">用户提交的纠错内容</text>
@@ -204,7 +210,204 @@
         </view>
       </view>
     </view>
-    <view wx:else class="empty-mini">暂无纠错内容</view>
+    <view wx:else class="empty-mini">{{item.remark ? '仅提交了补充说明，未修改具体释义' : '暂无纠错内容'}}</view>
+  </view>
+
+  <!-- 修改审核（#030：管理员可基于原释义与用户纠错直接增删改释义与例句后再采纳） -->
+  <view class="edit-section card">
+    <view class="edit-toggle" bindtap="toggleEdit">
+      <text class="section-title edit-toggle-title">修改审核</text>
+      <text class="edit-arrow {{showEdit ? 'expanded' : ''}}">▼</text>
+    </view>
+
+    <view wx:if="{{showEdit}}" class="edit-body">
+      <view wx:if="{{editDefItems.length > 0}}" class="def-list">
+        <view
+          wx:for="{{editDefItems}}"
+          wx:key="definitionId"
+          wx:for-item="def"
+          wx:for-index="idx"
+          class="def-card {{def.deleted ? 'deleted' : ''}}"
+        >
+          <view class="def-header" data-index="{{idx}}" bindtap="toggleDefExpand">
+            <text class="def-index">{{idx + 1}}</text>
+            <text class="def-title">{{def.originalDefinitionCn || '未填写中文释义'}}</text>
+            <text class="def-delete-btn" data-index="{{idx}}" catchtap="toggleDeleteDef">{{def.deleted ? '撤销删除' : '删除'}}</text>
+            <text class="def-toggle {{def.expanded ? 'expanded' : ''}}">▼</text>
+          </view>
+
+          <view wx:if="{{def.expanded}}" class="def-body">
+            <view class="def-field">
+              <text class="def-field-label">中文释义 *</text>
+              <textarea
+                class="def-textarea"
+                value="{{def.definitionCn}}"
+                data-index="{{idx}}"
+                data-field="definitionCn"
+                bindinput="onDefFieldInput"
+                placeholder="请输入中文释义"
+                auto-height
+                disable-default-padding="{{true}}"
+                maxlength="500"
+                disabled="{{def.deleted}}"
+              />
+            </view>
+
+            <view class="def-field">
+              <text class="def-field-label">用法说明</text>
+              <textarea
+                class="def-textarea"
+                value="{{def.usage}}"
+                data-index="{{idx}}"
+                data-field="usage"
+                bindinput="onDefFieldInput"
+                placeholder="请输入用法说明（可选）"
+                auto-height
+                disable-default-padding="{{true}}"
+                maxlength="500"
+                disabled="{{def.deleted}}"
+              />
+            </view>
+
+            <view class="def-field">
+              <text class="def-field-label">注</text>
+              <textarea
+                class="def-textarea"
+                value="{{def.note}}"
+                data-index="{{idx}}"
+                data-field="note"
+                bindinput="onDefFieldInput"
+                placeholder="请输入注意事项（可选）"
+                auto-height
+                disable-default-padding="{{true}}"
+                maxlength="500"
+                disabled="{{def.deleted}}"
+              />
+            </view>
+
+            <!-- 例句 -->
+            <view class="examples-block">
+              <text class="def-field-label">例句</text>
+
+              <view
+                wx:for="{{def.examples}}"
+                wx:key="id"
+                wx:for-item="ex"
+                wx:for-index="exIdx"
+                class="example-card {{ex.deleted ? 'deleted' : ''}}"
+              >
+                <view class="example-header">
+                  <text class="example-index">{{exIdx + 1}}</text>
+                  <text class="def-delete-btn" data-def-index="{{idx}}" data-ex-index="{{exIdx}}" bindtap="toggleDeleteExample">{{ex.deleted ? '撤销删除' : '删除'}}</text>
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">日语例句 *</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceJp}}" data-def-index="{{idx}}" data-ex-index="{{exIdx}}" data-field="sentenceJp" bindinput="onExampleFieldInput" placeholder="请输入日语例句" auto-height maxlength="500" disabled="{{ex.deleted || def.deleted}}" />
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">假名标注</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceKana}}" data-def-index="{{idx}}" data-ex-index="{{exIdx}}" data-field="sentenceKana" bindinput="onExampleFieldInput" placeholder="例句全文假名（可选）" auto-height maxlength="500" disabled="{{ex.deleted || def.deleted}}" />
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">中文翻译</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceCn}}" data-def-index="{{idx}}" data-ex-index="{{exIdx}}" data-field="sentenceCn" bindinput="onExampleFieldInput" placeholder="请输入中文翻译（可选）" auto-height maxlength="500" disabled="{{ex.deleted || def.deleted}}" />
+                </view>
+              </view>
+
+              <view
+                wx:for="{{def.newExamples}}"
+                wx:key="index"
+                wx:for-item="ex"
+                wx:for-index="newExIdx"
+                class="example-card example-new-card"
+              >
+                <view class="example-header">
+                  <text class="example-index">+</text>
+                  <text class="def-delete-btn" data-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" bindtap="removeNewExample">移除</text>
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">日语例句 *</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceJp}}" data-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceJp" bindinput="onNewExampleFieldInput" placeholder="请输入日语例句" auto-height maxlength="500" />
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">假名标注</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceKana}}" data-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceKana" bindinput="onNewExampleFieldInput" placeholder="例句全文假名（可选）" auto-height maxlength="500" />
+                </view>
+                <view class="def-field">
+                  <text class="def-field-label">中文翻译</text>
+                  <textarea class="def-textarea" value="{{ex.sentenceCn}}" data-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceCn" bindinput="onNewExampleFieldInput" placeholder="请输入中文翻译（可选）" auto-height maxlength="500" />
+                </view>
+              </view>
+
+              <view class="add-example-btn" data-def-index="{{idx}}" bindtap="addExample">
+                <text class="add-def-icon">＋</text>
+                <text class="add-def-text">新增例句</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:else class="empty-mini">该单词暂无现有释义</view>
+
+      <!-- 新增释义 -->
+      <view wx:for="{{editDefNewItems}}" wx:key="index" wx:for-item="newDef" wx:for-index="idx" class="def-card def-new-card">
+        <view class="def-header">
+          <text class="def-index">+</text>
+          <text class="def-title">新增释义 {{idx + 1}}</text>
+          <text class="def-delete-btn" data-index="{{idx}}" bindtap="removeNewDef">移除</text>
+        </view>
+        <view class="def-field">
+          <text class="def-field-label">中文释义 *</text>
+          <textarea class="def-textarea" value="{{newDef.definitionCn}}" data-index="{{idx}}" data-field="definitionCn" bindinput="onNewDefFieldInput" placeholder="请输入中文释义" auto-height maxlength="500" />
+        </view>
+        <view class="def-field">
+          <text class="def-field-label">用法说明</text>
+          <textarea class="def-textarea" value="{{newDef.usage}}" data-index="{{idx}}" data-field="usage" bindinput="onNewDefFieldInput" placeholder="请输入用法说明（可选）" auto-height maxlength="500" />
+        </view>
+        <view class="def-field">
+          <text class="def-field-label">注</text>
+          <textarea class="def-textarea" value="{{newDef.note}}" data-index="{{idx}}" data-field="note" bindinput="onNewDefFieldInput" placeholder="请输入注意事项（可选）" auto-height maxlength="500" />
+        </view>
+
+        <view class="examples-block">
+          <text class="def-field-label">例句</text>
+          <view
+            wx:for="{{newDef.newExamples}}"
+            wx:key="index"
+            wx:for-item="ex"
+            wx:for-index="newExIdx"
+            class="example-card example-new-card"
+          >
+            <view class="example-header">
+              <text class="example-index">+</text>
+              <text class="def-delete-btn" data-new-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" bindtap="removeNewExample">移除</text>
+            </view>
+            <view class="def-field">
+              <text class="def-field-label">日语例句 *</text>
+              <textarea class="def-textarea" value="{{ex.sentenceJp}}" data-new-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceJp" bindinput="onNewExampleFieldInput" placeholder="请输入日语例句" auto-height maxlength="500" />
+            </view>
+            <view class="def-field">
+              <text class="def-field-label">假名标注</text>
+              <textarea class="def-textarea" value="{{ex.sentenceKana}}" data-new-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceKana" bindinput="onNewExampleFieldInput" placeholder="例句全文假名（可选）" auto-height maxlength="500" />
+            </view>
+            <view class="def-field">
+              <text class="def-field-label">中文翻译</text>
+              <textarea class="def-textarea" value="{{ex.sentenceCn}}" data-new-def-index="{{idx}}" data-new-ex-index="{{newExIdx}}" data-field="sentenceCn" bindinput="onNewExampleFieldInput" placeholder="请输入中文翻译（可选）" auto-height maxlength="500" />
+            </view>
+          </view>
+
+          <view class="add-example-btn" data-new-def-index="{{idx}}" bindtap="addNewDefExample">
+            <text class="add-def-icon">＋</text>
+            <text class="add-def-text">新增例句</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="add-def-btn" bindtap="addNewDef">
+        <text class="add-def-icon">＋</text>
+        <text class="add-def-text">新增释义</text>
+      </view>
+    </view>
   </view>
 
   <!-- 拒绝原因输入 -->
