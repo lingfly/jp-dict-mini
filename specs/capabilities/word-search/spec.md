@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-22
 ---
 
 # 能力：查词（word-search）
@@ -72,6 +72,7 @@ last_reviewed: 2026-12-08
 
 - **AC-WS-13** 当用户选择「加入词单」时，系统应展示可用词单及其分组，并标记该词当前是否已在其中。
 - **AC-WS-14** 当用户确认加入时，系统应支持选择「未分组」或某个具体分组；重复加入同一位置不应产生重复数据。
+- **AC-WS-56** 当用户在单词详情页（词单入口 `pages/word-detail` 或查词入口 `pages/search-detail`）打开「加入词单」弹层期间，系统应锁定底层详情页纵向滚动并拦截弹层遮罩/标题区/底部区的触摸滑动，同时保持弹层词单列表自身可顺畅上下滚动（固定可视高度 + `overscroll-behavior: contain`），杜绝滚动穿透到底层详情页；关闭弹层后，底层详情页应保持打开前的滚动位置并恢复正常上下滚动与左右切词/更多菜单交互（`#029`）。
 
 ### R5 词单内查词页（pages/wordlist-add-search，由 #014 引入）
 
@@ -124,7 +125,10 @@ last_reviewed: 2026-12-08
   搜索框**获得焦点但内容为空**时，占位符仍显示。
   iOS 原生 `textarea` 在组合输入期间不触发 `bindinput`、也不暴露 composition 事件
   （该事件仅 Skyline 渲染提供），因此"组合中也要让位"只能交给原生占位符自己完成。
-- **AC-WS-22** 当用户点击 ✕ 时，系统应清空输入并**保持输入焦点**，软键盘继续可用。
+- **AC-WS-22** 当用户点击 ✕ 时，系统应清空输入并保持输入焦点，软键盘继续可用：
+  键盘**已展开**时点 ✕ 应持续保持展开，不得先收起再弹出（`hold-keyboard` + 实时焦点态分流，`#028`）；
+  键盘**已收起**时点 ✕ 应立即弹起键盘，不得存在 300ms 等固定人为延迟；
+  键盘展开时点击搜索栏外的页面空白区、最近查询、结果项或按软键盘「搜索」键应正常收起键盘。
 - **AC-WS-23** 点击 ✕ **不得**发起查询请求、**不得**清空已展示的结果列表、**不得**弹出任何提示，
   也**不得**刷新或隐藏「最近查询」区块。
 - **AC-WS-24** `textarea` 应设置 `confirm-type="search"`（软键盘确认键为「搜索」），
@@ -285,3 +289,5 @@ last_reviewed: 2026-12-08
 | 2026-12-06 | `#024` 修复词单入口详情页（`pages/word-detail`）「更多」菜单**能弹出但菜单项点不动**：`#023` 加的页面级 `.menu-mask` 是 `scroll-view` 的兄弟，真机上滚动容器自成层叠上下文把卡片（z16）关在里面，遮罩（z15）反而盖住菜单。把页面级遮罩移入 `scroll-view` 内（与卡片同级），使层级比较在同一上下文成立。AC-WS-45 补充「同层叠上下文」判据 | `changes/024-word-detail-menu-tap/` |
 | 2026-12-07 | `#025` 词单入口详情页（`pages/word-detail`）「重新学习」此前无条件渲染，未学词（`fsrsCard` 为空）点开菜单也看得见、点了必报 3001。补 `canReset`（`fsrsCard != null`）显隐条件，与另两页同口径；AC-WS-41 适用范围补齐到本页。后端无需改动 | `changes/025-word-detail-reset-gating/` |
 | 2026-12-08 | `#027` 修复词单内查词页（`pages/wordlist-add-search`）点 `✕` 清空输入后未重新弹起键盘：`searchAutoFocus` 进页置 `true` 后从未复位，导致 `focus="{{searchAutoFocus \|\| searchFocus}}"` 恒为 `true`、无法产生 `false → true` 跳变。统一为单字段 `searchFocus` 并在 `onUnload` 补齐 `_searchFocusTimer` 清理，使本页与首页/结果页一致落实 AC-WS-22（同时保持 AC-WS-15 进页自动聚焦一次不变） | `changes/027-wordlist-search-clear-focus/` |
+| 2026-12-22 | `#028` 修复三处搜索页（`pages/home`、`pages/search-result`、`pages/wordlist-add-search`）点 `✕` 时键盘先收起再弹出且弹起偏慢：`<textarea>` 开启 `hold-keyboard` 并监听 `bindfocus`/`bindblur` 实时同步焦点状态，`.search-clear` 改 `catchtap`；键盘已展开时点 `✕` 仅清空文字不动焦点，键盘已收起时点 `✕` 移除 300ms 定时立即聚焦；搜索栏外点击与提交/切页/进详情显式收起键盘（细化 AC-WS-22） | `changes/028-search-clear-keep-keyboard/` |
+| 2026-12-22 | `#029` 修复两处单词详情页（`pages/word-detail`、`pages/search-detail`）打开「加入词单」弹层后上下滑动偶现穿透到底层详情页：`word-detail` 外层 `detail-scroll` 同步禁用 `scroll-y`，`search-detail` 首节点加 `<page-meta overflow: hidden>` 并在关闭时还原滚动位置；两页遮罩/头/尾补 `catchtouchmove="noop"`，`.join-b` 改固定 `height: 52vh` 并加 `overscroll-behavior: contain`（新增 AC-WS-56） | `changes/029-word-detail-join-scroll-lock/` |

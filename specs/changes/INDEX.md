@@ -34,3 +34,6 @@
 | 025 | `025-word-detail-reset-gating` | 词单单词详情页「重新学习」对未学习词误展示（与另两页显隐口径对齐） | L1 | approved | 2026-12-07 | — |
 | 026 | `026-wordlist-public-admin-only` | 词单「公开」开关仅管理员可见（合规临时限制 · 可还原） | L1 | approved | 2026-12-07 | — |
 | 027 | `027-wordlist-search-clear-focus` | 词单内查词页点 ✕ 清空后未重新弹起键盘 | L1 | verified | 2026-12-08 | — |
+| 028 | `028-search-clear-keep-keyboard` | 点击 ✕ 清空搜索框时保持键盘不收起再弹出 | L2 | verified | 2026-12-22 | — |
+| 029 | `029-word-detail-join-scroll-lock` | 单词详情页打开「加入词单」弹层时禁止底层详情页滚动穿透 | L2 | verified | 2026-12-22 | — |
+| 030 | `030-definition-correction-enhance` | 释义纠错增强（支持仅填补充说明 + 多行中文释义框 + 审核页可编辑采纳） | L2 | verified | 2026-12-22 | — |
