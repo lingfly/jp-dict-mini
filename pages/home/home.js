@@ -29,6 +29,7 @@ Page({
 
   onShow() {
     this._visible = true
+    this._isInputFocused = false
     // #018 从结果页/词单内查词页切回时可能已有新记录，重新读一次保证同步（AC-10）
     // #019 AC-16：返回首页时输入框应为空，呈现「刚进入」的干净状态
     this.setData({ searchKeyword: '', searchFocus: false, recentSearches: recentSearch.list() })
@@ -36,24 +37,57 @@ Page({
 
   onHide() {
     this._visible = false
+    this.dismissKeyboard()
   },
+
+  noop() {},
 
   onSearchInput(e) {
     this.setData({ searchKeyword: e.detail.value })
   },
 
+  /** #028 实时跟踪输入框聚焦态，供 clearKeyword 区分键盘展开/收起两种路径 */
+  onSearchFocus() {
+    this._isInputFocused = true
+  },
+
+  onSearchBlur() {
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+  },
+
+  /** #028 开启 hold-keyboard 后，点搜索栏外区域或提交时显式收起键盘 */
+  dismissKeyboard() {
+    if (!this._isInputFocused && !this.data.searchFocus) return
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+    wx.hideKeyboard()
+  },
+
   /**
-   * #019 清除输入
-   * 只做两件事：清空关键词 + 重新聚焦。不查、不清结果、不弹提示（AC-03 / AC-04）。
-   * 重聚焦必须先置 false 再延迟置 true：同一个值连续赋 true 不会触发原生组件重新聚焦（#016 结论）。
+   * #019 / #028 清除输入
+   * 只做两件事：清空关键词 + 保持/恢复输入焦点。不查、不清结果、不弹提示（AC-03 / AC-04）。
+   * - 键盘已展开（_isInputFocused=true）：配合 hold-keyboard + catchtap，只清空文字、不动焦点，彻底避免先收起再弹出；
+   * - 键盘已收起（_isInputFocused=false）：onSearchBlur 已即时将 searchFocus 归 false，直接置 true 立即拉起键盘，取消原 300ms 延迟。
    */
   clearKeyword() {
-    this.setData({ searchKeyword: '', searchFocus: false })
-    if (this._searchFocusTimer) clearTimeout(this._searchFocusTimer)
-    this._searchFocusTimer = setTimeout(() => {
-      this._searchFocusTimer = null
-      this.setData({ searchFocus: true })
-    }, 300)
+    if (this._isInputFocused) {
+      this.setData({ searchKeyword: '' })
+      return
+    }
+    if (this.data.searchFocus) {
+      this.setData({ searchKeyword: '', searchFocus: false }, () => {
+        wx.nextTick(() => {
+          if (!this._unloaded) this.setData({ searchFocus: true })
+        })
+      })
+      return
+    }
+    this.setData({ searchKeyword: '', searchFocus: true })
   },
 
   /**
@@ -76,10 +110,12 @@ Page({
 
     if (this._navigating) return
     this._navigating = true
+    this.dismissKeyboard()
     wx.navigateTo({
       url: `/pages/search-result/search-result?t=${token}`,
       complete: () => {
         this._navigating = false
+        this._isInputFocused = false
         // AC-16：跳转后清空自己的输入框 —— 用户退回首页时看到「刚打开」的干净页面
         this.setData({ searchKeyword: '', searchFocus: false })
       }
@@ -90,14 +126,12 @@ Page({
   applySearch(e) {
     const keyword = e.currentTarget.dataset.keyword
     if (!keyword) return
+    this.dismissKeyboard()
     this.setData({ searchKeyword: keyword })
     this.handleSearch()
   },
 
   onUnload() {
-    if (this._searchFocusTimer) {
-      clearTimeout(this._searchFocusTimer)
-      this._searchFocusTimer = null
-    }
+    this._unloaded = true
   }
 })

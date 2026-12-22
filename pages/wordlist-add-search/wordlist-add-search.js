@@ -136,6 +136,10 @@ Page({
     this.setData({ recentSearches: recentSearch.list() })
   },
 
+  onHide() {
+    this.dismissKeyboard()
+  },
+
   /**
    * #018 判断当前用户是否管理员（覆盖入口的必要条件）。
    * 与首页 checkAdmin 同一套取值顺序：globalData → storage → 接口兜底。
@@ -191,19 +195,18 @@ Page({
   onReady() {
     this._autoFocusTimer = setTimeout(() => {
       this._autoFocusTimer = null
-      this.setData({ searchFocus: true })
+      if (!this._unloaded) {
+        this.setData({ searchFocus: true })
+      }
     }, 300)
   },
 
   onUnload() {
-    // #016 / #027 延迟聚焦定时器可能还没触发就退出页面，先清掉，避免对已卸载页面 setData
+    this._unloaded = true
+    // #016 / #027 / #028 延迟聚焦定时器可能还没触发就退出页面，先清掉，避免对已卸载页面 setData
     if (this._autoFocusTimer) {
       clearTimeout(this._autoFocusTimer)
       this._autoFocusTimer = null
-    }
-    if (this._searchFocusTimer) {
-      clearTimeout(this._searchFocusTimer)
-      this._searchFocusTimer = null
     }
     // #018 返回列表的滚动校正定时器同理
     if (this._scrollCorrectTimer) {
@@ -319,22 +322,55 @@ Page({
     this.setData({ searchKeyword: e.detail.value, searchFailed: false })
   },
 
+  /** #028 实时跟踪输入框聚焦态，供 clearKeyword 区分键盘展开/收起两种路径 */
+  onSearchFocus() {
+    this._isInputFocused = true
+  },
+
+  onSearchBlur() {
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+  },
+
+  /** #028 开启 hold-keyboard 后，点搜索栏外区域、提交或进详情时显式收起键盘 */
+  dismissKeyboard() {
+    if (this._autoFocusTimer) {
+      clearTimeout(this._autoFocusTimer)
+      this._autoFocusTimer = null
+    }
+    if (!this._isInputFocused && !this.data.searchFocus) return
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+    wx.hideKeyboard()
+  },
+
   /**
-   * #019 / #027 清除输入：只清关键词 + 重新聚焦，不清结果、不发请求、不弹提示（AC-03 / AC-04）。
-   * 不复用 clearSearch —— 那个会连结果一起清，语义相反。
-   * 重聚焦必须先置 false 再延迟置 true：同一个值连续赋 true 不会触发原生组件重新聚焦（#016 结论）。
+   * #019 / #027 / #028 清除输入：只清关键词 + 保持/恢复聚焦，不清结果、不发请求、不弹提示（AC-03 / AC-04）。
+   * - 键盘已展开（_isInputFocused=true）：配合 hold-keyboard + catchtap，仅清空文字、不动焦点，避免先收起再弹出；
+   * - 键盘已收起（_isInputFocused=false）：onSearchBlur 已将 searchFocus 归 false，直接置 true 立即弹起（无 300ms 延迟）。
    */
   clearKeyword() {
     if (this._autoFocusTimer) {
       clearTimeout(this._autoFocusTimer)
       this._autoFocusTimer = null
     }
-    this.setData({ searchKeyword: '', searchFocus: false, searchFailed: false })
-    if (this._searchFocusTimer) clearTimeout(this._searchFocusTimer)
-    this._searchFocusTimer = setTimeout(() => {
-      this._searchFocusTimer = null
-      this.setData({ searchFocus: true })
-    }, 300)
+    if (this._isInputFocused) {
+      this.setData({ searchKeyword: '', searchFailed: false })
+      return
+    }
+    if (this.data.searchFocus) {
+      this.setData({ searchKeyword: '', searchFailed: false, searchFocus: false }, () => {
+        wx.nextTick(() => {
+          if (!this._unloaded) this.setData({ searchFocus: true })
+        })
+      })
+      return
+    }
+    this.setData({ searchKeyword: '', searchFailed: false, searchFocus: true })
   },
 
   /** #019 失败态「重试」：复用当前关键词重查 */
@@ -348,6 +384,7 @@ Page({
       wx.showToast({ title: '请输入查询内容', icon: 'none' })
       return
     }
+    this.dismissKeyboard()
 
     // #018 AC-08：新查询作废上一次的位置记录
     this._pendingScrollTop = 0
@@ -459,6 +496,7 @@ Page({
    * @param {Number} index 该项在 searchResults 中的下标
    */
   openWordDetail(word, index) {
+    this.dismissKeyboard()
     // 深拷贝避免引用问题
     const wordDetail = JSON.parse(JSON.stringify(word))
     // AI 结果中的索引位置，用于 add-word 接口的 selectedIndex

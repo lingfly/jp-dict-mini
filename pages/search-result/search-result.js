@@ -104,17 +104,53 @@ Page({
     }
   },
 
+  onHide() {
+    this.dismissKeyboard()
+  },
+
+  noop() {},
+
   onSearchInput(e) {
     this.setData({ searchKeyword: e.detail.value, searchFailed: false })
   },
 
-  /** #019 AC-03 / AC-04：只清输入并重新聚焦，不查、不清结果、不提示 */
+  /** #028 实时跟踪输入框聚焦态，供 clearKeyword 区分键盘展开/收起两种路径 */
+  onSearchFocus() {
+    this._isInputFocused = true
+  },
+
+  onSearchBlur() {
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+  },
+
+  /** #028 开启 hold-keyboard 后，点搜索栏外区域或提交时显式收起键盘 */
+  dismissKeyboard() {
+    if (!this._isInputFocused && !this.data.searchFocus) return
+    this._isInputFocused = false
+    if (this.data.searchFocus) {
+      this.setData({ searchFocus: false })
+    }
+    wx.hideKeyboard()
+  },
+
+  /** #019 / #028：只清输入并保持/恢复聚焦，不查、不清结果、不提示；取消原 300ms 延迟 */
   clearKeyword() {
-    this.setData({ searchKeyword: '', searchFocus: false, searchFailed: false })
-    this._searchFocusTimer = setTimeout(() => {
-      this._searchFocusTimer = null
-      this.setData({ searchFocus: true })
-    }, 300)
+    if (this._isInputFocused) {
+      this.setData({ searchKeyword: '', searchFailed: false })
+      return
+    }
+    if (this.data.searchFocus) {
+      this.setData({ searchKeyword: '', searchFailed: false, searchFocus: false }, () => {
+        wx.nextTick(() => {
+          if (!this._unloaded) this.setData({ searchFocus: true })
+        })
+      })
+      return
+    }
+    this.setData({ searchKeyword: '', searchFailed: false, searchFocus: true })
   },
 
   /** 提交查询（首次进入与就地改词重查共用；重查不压栈，AC-17） */
@@ -124,6 +160,7 @@ Page({
       wx.showToast({ title: '请输入查询内容', icon: 'none' })
       return
     }
+    this.dismissKeyboard()
     await this.doSearch(keyword)
   },
 
@@ -193,6 +230,7 @@ Page({
     if (!token) return
 
     this._navigating = true
+    this.dismissKeyboard()
     wx.navigateTo({
       url: `/pages/search-detail/search-detail?t=${token}`,
       complete: () => { this._navigating = false }
@@ -478,9 +516,6 @@ Page({
   },
 
   onUnload() {
-    if (this._searchFocusTimer) {
-      clearTimeout(this._searchFocusTimer)
-      this._searchFocusTimer = null
-    }
+    this._unloaded = true
   }
 })
