@@ -37,3 +37,4 @@
 | 028 | `028-search-clear-keep-keyboard` | 点击 ✕ 清空搜索框时保持键盘不收起再弹出 | L2 | verified | 2026-12-22 | — |
 | 029 | `029-word-detail-join-scroll-lock` | 单词详情页打开「加入词单」弹层时禁止底层详情页滚动穿透 | L2 | verified | 2026-12-22 | — |
 | 030 | `030-definition-correction-enhance` | 释义纠错增强（支持仅填补充说明 + 多行中文释义框 + 审核页可编辑采纳） | L2 | verified | 2026-12-22 | — |
+| 031 | `031-missing-word-submit` | 未收录单词提交与分页查看（查词页/词单内查词入口 + 我的纠错单列表 + 管理员分状态只读列表） | L2 | verified | 2026-12-23 | — |

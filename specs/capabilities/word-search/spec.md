@@ -10,7 +10,7 @@ owned_paths:
   - utils/api.js
   - utils/request.js
   - utils/searchStage.js
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 # 能力：查词（word-search）
@@ -28,6 +28,7 @@ last_reviewed: 2026-12-22
 - 音频播放
 - 加入词单（含选择分组）
 - AI 查词（同步、异步轮询、流式）及每日次数限制
+- 查词结果页与词单内查词页的「提交未收录单词」入口（`#031`，表单与查看见 `missing-word`）
 - 详情页「更多」菜单（重新学习 / 单词纠错 / 释义纠错 / 删除单词，按词源与身份分流）
 
 **不负责**
@@ -228,6 +229,11 @@ last_reviewed: 2026-12-22
 - **AC-WS-51** 如果删除失败，结果列表与标题总数**均保持不变**，停留当前详情并提示原因。
 - **AC-WS-52** 词单内查词页的详情态删除，按与 AC-WS-49 ~ AC-WS-51 相同的规则同步该页标题总数。
 
+### R15 未收录单词提交入口（`#031`）
+
+- **AC-WS-57** 当用户处于查词结果页（`pages/search-result`）或词单内查词页（`pages/wordlist-add-search`）的「普通搜索结果」「AI 查词结果」或「无搜索结果」三种状态之一（且不在加载中、不在查询失败态、词单内查词页不在单词详情态）时，系统应在「AI 查词」入口正上方展示次级描边入口条「`没有找到想要的词？提交未收录单词 ›`」。
+- **AC-WS-58** 当用户点击「提交未收录单词」入口时，系统应收起软键盘并跳转 `pages/missing-word-submit/missing-word-submit`，严格取**当前搜索框内容**去除首尾空白并截断至 100 字符后预填到「汉字」输入框；若搜索框为空或仅含空白字符，则预填为空（不做上一次查询词兜底）。
+
 ## 5. 边界与异常
 
 | 场景 | 预期行为 | 当前实现 |
@@ -291,3 +297,4 @@ last_reviewed: 2026-12-22
 | 2026-12-08 | `#027` 修复词单内查词页（`pages/wordlist-add-search`）点 `✕` 清空输入后未重新弹起键盘：`searchAutoFocus` 进页置 `true` 后从未复位，导致 `focus="{{searchAutoFocus \|\| searchFocus}}"` 恒为 `true`、无法产生 `false → true` 跳变。统一为单字段 `searchFocus` 并在 `onUnload` 补齐 `_searchFocusTimer` 清理，使本页与首页/结果页一致落实 AC-WS-22（同时保持 AC-WS-15 进页自动聚焦一次不变） | `changes/027-wordlist-search-clear-focus/` |
 | 2026-12-22 | `#028` 修复三处搜索页（`pages/home`、`pages/search-result`、`pages/wordlist-add-search`）点 `✕` 时键盘先收起再弹出且弹起偏慢：`<textarea>` 开启 `hold-keyboard` 并监听 `bindfocus`/`bindblur` 实时同步焦点状态，`.search-clear` 改 `catchtap`；键盘已展开时点 `✕` 仅清空文字不动焦点，键盘已收起时点 `✕` 移除 300ms 定时立即聚焦；搜索栏外点击与提交/切页/进详情显式收起键盘（细化 AC-WS-22） | `changes/028-search-clear-keep-keyboard/` |
 | 2026-12-22 | `#029` 修复两处单词详情页（`pages/word-detail`、`pages/search-detail`）打开「加入词单」弹层后上下滑动偶现穿透到底层详情页：`word-detail` 外层 `detail-scroll` 同步禁用 `scroll-y`，`search-detail` 首节点加 `<page-meta overflow: hidden>` 并在关闭时还原滚动位置；两页遮罩/头/尾补 `catchtouchmove="noop"`，`.join-b` 改固定 `height: 52vh` 并加 `overscroll-behavior: contain`（新增 AC-WS-56） | `changes/029-word-detail-join-scroll-lock/` |
+| 2026-12-23 | `#031` 查词结果页与词单内查词页在普通结果、AI 结果、无结果三态下，紧贴「AI 查词」正上方新增「提交未收录单词」入口并透传当前搜索框内容跳转独立提交页（新增 AC-WS-57 ~ AC-WS-58；提交与分页查看规范见 `capabilities/missing-word/`） | `changes/031-missing-word-submit/` |
