@@ -202,3 +202,80 @@
   font-size: 12px;
   color: #C0C4CC;
 }
+
+/* #031 只读卡片无点击按压反馈 */
+.readonly-card:active {
+  background: #FFFFFF;
+}
+
+.missing-card .card-header {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.missing-card .card-word {
+  flex: 1;
+  flex-wrap: wrap;
+  word-break: break-all;
+}
+
+.missing-card-footer {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+/* 首屏加载失败提示块 */
+.error-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 56px 24px;
+  text-align: center;
+}
+
+.error-text {
+  font-size: 14px;
+  color: #606266;
+  margin-bottom: 14px;
+}
+
+.retry-btn {
+  padding: 0 24px;
+  height: 36px;
+  line-height: 36px;
+  border-radius: 6px;
+  border: 1px solid #5B8C7D;
+  background: #FFFFFF;
+  color: #5B8C7D;
+  font-size: 14px;
+}
+
+.retry-btn:active {
+  background: rgba(91, 140, 125, 0.08);
+}
+
+/* 分页加载更多 / 底线提示 */
+.load-more-btn {
+  margin-top: 4px;
+  padding: 12px;
+  text-align: center;
+  background: #FFFFFF;
+  border-radius: 8px;
+  color: #5B8C7D;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.load-more-btn.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.no-more-hint {
+  text-align: center;
+  padding: 14px 0 24px;
+  font-size: 13px;
+  color: #C0C4CC;
+}

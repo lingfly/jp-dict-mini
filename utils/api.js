@@ -523,6 +523,34 @@ const adminApi = {
   }
 }
 
+/**
+ * 未收录单词提交与只读分页查看 API（#031，需要认证）
+ */
+const missingWordApi = {
+  // 提交未收录单词（kanji 必填 1..100，kana/note 选填）
+  submit(data) {
+    return post('/api/missing-words', data) // 需要 token
+  },
+
+  // 分页查看当前登录用户自己的未收录单词提交记录（status 可选：0 未处理 / 1 已处理 / 不传查全部）
+  listMy(pageNum = 1, pageSize = 10, status) {
+    const params = { pageNum, pageSize }
+    if (status !== undefined && status !== null && status !== '') {
+      params.status = status
+    }
+    return get('/api/missing-words/my', params) // 需要 token
+  },
+
+  // 分页查看全站未收录单词提交记录（仅管理员；status：0 未处理 / 1 已处理）
+  listAll(status, pageNum = 1, pageSize = 10) {
+    const params = { pageNum, pageSize }
+    if (status !== undefined && status !== null && status !== '') {
+      params.status = status
+    }
+    return get('/api/missing-words', params) // 需要 token + 管理员权限
+  }
+}
+
 module.exports = {
   wordlistApi,
   wordlistGroupApi,
@@ -536,5 +564,6 @@ module.exports = {
   feedbackApi,
   correctionApi,
   aiAuditApi,
-  adminApi
+  adminApi,
+  missingWordApi
 }

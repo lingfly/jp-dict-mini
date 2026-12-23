@@ -1,0 +1,90 @@
+<!-- pages/missing-word-list/missing-word-list.wxml -->
+<view class="missing-list-page">
+  <!-- 无权限降级态 -->
+  <view wx:if="{{noPermission}}" class="list-section">
+    <view class="status-card card">
+      <view class="status-icon">🔒</view>
+      <text class="status-text">无权限访问</text>
+      <view class="action-btn" bindtap="goBack">返回</view>
+    </view>
+  </view>
+
+  <block wx:else>
+    <!-- 顶部双 Tab：未处理 / 已处理 -->
+    <view class="tab-bar">
+      <view
+        class="tab-item {{activeStatus === 0 ? 'active' : ''}}"
+        data-status="0"
+        bindtap="switchTab"
+      >
+        <text>未处理</text>
+      </view>
+      <view
+        class="tab-item {{activeStatus === 1 ? 'active' : ''}}"
+        data-status="1"
+        bindtap="switchTab"
+      >
+        <text>已处理</text>
+      </view>
+    </view>
+
+    <view class="list-section">
+      <!-- 首屏加载中 -->
+      <view wx:if="{{loading && list.length === 0}}" class="loading-state">
+        <text>加载中...</text>
+      </view>
+
+      <!-- 首屏失败且列表为空 -->
+      <view wx:elif="{{loadError && list.length === 0}}" class="status-card card">
+        <text class="status-text">加载失败，请重试</text>
+        <view class="action-btn" bindtap="retryLoad">重试</view>
+      </view>
+
+      <!-- 空态 -->
+      <view wx:elif="{{list.length === 0}}" class="status-card card">
+        <view class="status-icon">📮</view>
+        <text class="status-text">{{activeStatus === 0 ? '暂无未处理记录' : '暂无已处理记录'}}</text>
+      </view>
+
+      <!-- 全站只读卡片列表（不展示提交人，不提供任何操作按钮，点击不跳转） -->
+      <view wx:else class="record-list">
+        <view
+          wx:for="{{list}}"
+          wx:key="id"
+          wx:for-item="item"
+          class="record-card card"
+        >
+          <view class="card-header">
+            <view class="card-word">
+              <text class="word-kanji">{{item.kanji}}</text>
+              <text wx:if="{{item.kana}}" class="word-kana">{{item.kana}}</text>
+            </view>
+            <text class="status-tag {{item.isProcessed ? 'status-processed' : 'status-pending'}}">{{item.statusLabel}}</text>
+          </view>
+
+          <view wx:if="{{item.remark}}" class="remark-row">
+            <text class="remark-label">说明</text>
+            <text class="remark-text">{{item.remark}}</text>
+          </view>
+
+          <view wx:if="{{item.createdAtText || (item.isProcessed && item.processedAtText)}}" class="card-footer">
+            <text wx:if="{{item.createdAtText}}" class="time-text">提交时间：{{item.createdAtText}}</text>
+            <text wx:if="{{item.isProcessed && item.processedAtText}}" class="time-text">处理时间：{{item.processedAtText}}</text>
+          </view>
+        </view>
+
+        <!-- 翻页区 -->
+        <view
+          wx:if="{{hasMore}}"
+          class="load-more-btn {{loadingMore ? 'loading' : ''}}"
+          bindtap="loadMore"
+        >
+          <text>{{loadingMore ? '加载中...' : '加载更多'}}</text>
+        </view>
+        <view wx:else class="no-more-hint">
+          <text>没有更多了</text>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

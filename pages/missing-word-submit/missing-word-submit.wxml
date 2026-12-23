@@ -1,0 +1,50 @@
+<!-- pages/missing-word-submit/missing-word-submit.wxml -->
+<view class="submit-page">
+  <view class="form-card">
+    <view class="form-item">
+      <text class="form-label">汉字 *</text>
+      <input
+        class="form-input"
+        value="{{kanji}}"
+        maxlength="100"
+        placeholder="请输入未收录单词的汉字写法"
+        placeholder-class="input-placeholder"
+        data-field="kanji"
+        bindinput="onFieldInput"
+      />
+    </view>
+
+    <view class="form-item">
+      <text class="form-label">假名（选填）</text>
+      <input
+        class="form-input"
+        value="{{kana}}"
+        maxlength="200"
+        placeholder="请输入假名读音（选填）"
+        placeholder-class="input-placeholder"
+        data-field="kana"
+        bindinput="onFieldInput"
+      />
+    </view>
+
+    <view class="form-item form-item-last">
+      <text class="form-label">补充说明（选填）</text>
+      <textarea
+        class="form-textarea"
+        value="{{remark}}"
+        maxlength="1000"
+        auto-height
+        placeholder="可补充词义、出处或例句（选填）"
+        placeholder-class="input-placeholder"
+        data-field="remark"
+        bindinput="onFieldInput"
+      />
+    </view>
+  </view>
+
+  <button
+    class="submit-btn"
+    bindtap="handleSubmit"
+    disabled="{{submitting || submitted}}"
+  >{{submitting ? '提交中...' : '提交'}}</button>
+</view>

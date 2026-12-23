@@ -1,6 +1,9 @@
 // pages/correction-my/correction-my.js
-const { correctionApi } = require('../../utils/api')
+const { correctionApi, missingWordApi } = require('../../utils/api')
 const accentUtil = require('../../utils/accent')
+const { parsePageResponse } = require('../../utils/missingWord')
+
+const MISSING_PAGE_SIZE = 10
 
 // 词性 value → 中文 label 映射
 const WORD_TYPE_MAP = {
@@ -68,38 +71,68 @@ function formatWordItem(item) {
 
 Page({
   data: {
-    // 当前 tab: 'word' | 'definition'
+    // 当前 tab: 'word' | 'definition' | 'missing'
     currentTab: 'word',
     // 单词纠错列表
     wordList: [],
     wordLoading: true,
     // 释义纠错列表
     definitionList: [],
-    definitionLoading: false
+    definitionLoading: false,
+    // #031 未收录单词列表（单列表分页查看本人全部提交）
+    missingList: [],
+    missingLoading: false,
+    missingLoadingMore: false,
+    missingPage: 1,
+    missingHasMore: false,
+    missingError: false
   },
 
   onLoad() {
-    this.loadWordList()
+    this._initialized = false
+    this._missingReqSeq = 0
+    this.loadWordList().finally(() => {
+      this._initialized = true
+    })
   },
 
   onShow() {
-    // 返回页面时刷新当前 tab 的列表（首次进入由 onLoad 处理，避免重复加载）
-    if (this.data.currentTab === 'word') {
-      this.loadWordList()
-    } else {
-      this.loadDefinitionList()
+    // 首次进入由 onLoad 加载，避免重复请求；从详情页返回时刷新当前 Tab
+    if (!this._initialized) return
+    this.refreshCurrentTab()
+  },
+
+  async onPullDownRefresh() {
+    try {
+      await this.refreshCurrentTab()
+    } finally {
+      wx.stopPullDownRefresh()
     }
+  },
+
+  /** 刷新当前 Tab */
+  refreshCurrentTab() {
+    const tab = this.data.currentTab
+    if (tab === 'word') {
+      return this.loadWordList()
+    }
+    if (tab === 'definition') {
+      return this.loadDefinitionList()
+    }
+    return this.loadMissingList(1)
   },
 
   /** 切换 tab */
   switchTab(e) {
     const tab = e.currentTarget.dataset.tab
-    if (tab === this.data.currentTab) return
+    if (!tab || tab === this.data.currentTab) return
     this.setData({ currentTab: tab })
     if (tab === 'word') {
       this.loadWordList()
-    } else {
+    } else if (tab === 'definition') {
       this.loadDefinitionList()
+    } else if (tab === 'missing') {
+      this.loadMissingList(1)
     }
   },
 
@@ -159,5 +192,70 @@ Page({
     wx.navigateTo({
       url: `/pages/correction-my-definition-detail/correction-my-definition-detail?correctionId=${item.id}`
     })
+  },
+
+  /** #031 加载本人提交的未收录单词（不传 status，分页查全部） */
+  async loadMissingList(pageNum = 1) {
+    const seq = ++this._missingReqSeq
+    const isFirstPage = pageNum === 1
+
+    if (isFirstPage) {
+      this.setData({ missingLoading: true, missingError: false })
+    } else {
+      this.setData({ missingLoadingMore: true })
+    }
+
+    try {
+      // C-05：需要 token 的请求先等登录完成
+      await getApp().waitForLogin()
+      if (seq !== this._missingReqSeq) return
+
+      const res = await missingWordApi.listMy(pageNum, MISSING_PAGE_SIZE)
+      if (seq !== this._missingReqSeq) return
+
+      if (res && res.code === 200) {
+        const { items, hasMore } = parsePageResponse(res.data, pageNum, MISSING_PAGE_SIZE)
+        const nextList = isFirstPage ? items : [...this.data.missingList, ...items]
+        this.setData({
+          missingList: nextList,
+          missingPage: pageNum,
+          missingHasMore: hasMore,
+          missingError: false
+        })
+      } else {
+        // 错误 Toast 已由 utils/request.js 统一提示，页面不叠加第二条（#001）
+        if (isFirstPage && this.data.missingList.length === 0) {
+          this.setData({ missingError: true })
+        }
+      }
+    } catch (error) {
+      if (seq !== this._missingReqSeq) return
+      console.error('加载未收录单词列表失败:', error)
+      // 错误 Toast 已由 utils/request.js 统一提示，已有列表保留不清空（AC-13）
+      if (isFirstPage && this.data.missingList.length === 0) {
+        this.setData({ missingError: true })
+      }
+    } finally {
+      if (seq === this._missingReqSeq) {
+        if (isFirstPage) {
+          this.setData({ missingLoading: false })
+        } else {
+          this.setData({ missingLoadingMore: false })
+        }
+      }
+    }
+  },
+
+  /** #031 加载下一页未收录单词 */
+  loadMoreMissing() {
+    if (this.data.missingLoading || this.data.missingLoadingMore || !this.data.missingHasMore) {
+      return
+    }
+    this.loadMissingList(this.data.missingPage + 1)
+  },
+
+  /** #031 首屏失败重试 */
+  retryMissingList() {
+    this.loadMissingList(1)
   }
 })

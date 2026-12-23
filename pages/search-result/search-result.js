@@ -4,6 +4,7 @@
 const { wordApi, aiDictApi, userApi, authApi } = require('../../utils/api')
 const recentSearch = require('../../utils/recentSearch')
 const searchStage = require('../../utils/searchStage')
+const { normalizePrefillKeyword } = require('../../utils/missingWord')
 
 Page({
   data: {
@@ -209,6 +210,19 @@ Page({
   /** 返回首页（与系统返回等价） */
   goBack() {
     wx.navigateBack()
+  },
+
+  /** #031 跳转未收录单词提交页：严格取当前搜索框内容去首尾空白并截断至 100 字 */
+  goSubmitMissingWord() {
+    if (this._navigating) return
+    const prefill = normalizePrefillKeyword(this.data.searchKeyword)
+    const query = prefill ? `?keyword=${encodeURIComponent(prefill)}` : ''
+    this._navigating = true
+    this.dismissKeyboard()
+    wx.navigateTo({
+      url: `/pages/missing-word-submit/missing-word-submit${query}`,
+      complete: () => { this._navigating = false }
+    })
   },
 
   /**

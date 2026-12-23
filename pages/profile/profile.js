@@ -106,6 +106,12 @@ Page({
     })
   },
 
+  goToMissingWordList() {
+    wx.navigateTo({
+      url: '/pages/missing-word-list/missing-word-list'
+    })
+  },
+
   goToFeedback() {
     wx.navigateTo({
       url: '/pages/feedback-menu/feedback-menu'

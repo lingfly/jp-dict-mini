@@ -103,6 +103,10 @@
     <view wx:elif="{{searchResults.length > 0}}" class="no-more-hint">
       <text>没有更多结果了</text>
     </view>
+    <!-- #031 提交未收录单词入口（普通结果与 AI 结果下方、紧贴 AI 查词正上方；详情态隐藏） -->
+    <view class="missing-word-entry missing-word-inline" catchtap="goSubmitMissingWord">
+      <text class="missing-word-entry-text">没有找到想要的词？提交未收录单词 ›</text>
+    </view>
     <!-- AI 查词入口（普通结果与 AI 结果下方均显示；详情态隐藏） -->
     <view class="ai-search-entry ai-search-inline {{aiStreaming || aiQueryExhausted ? 'ai-disabled' : ''}}" bindtap="startAiSearch">
       <text wx:if="{{!aiStreaming}}" class="ai-search-icon">✨</text>
@@ -116,6 +120,10 @@
   <view wx:elif="{{showAiSearch}}" class="ai-search-section">
     <view class="ai-search-header">
       <text class="ai-no-result">未找到匹配单词</text>
+    </view>
+    <!-- #031 提交未收录单词入口（无结果态、紧贴 AI 查词正上方） -->
+    <view class="missing-word-entry" catchtap="goSubmitMissingWord">
+      <text class="missing-word-entry-text">没有找到想要的词？提交未收录单词 ›</text>
     </view>
     <view class="ai-search-entry {{aiStreaming || aiQueryExhausted ? 'ai-disabled' : ''}}" bindtap="startAiSearch">
       <text wx:if="{{!aiStreaming}}" class="ai-search-icon">✨</text>

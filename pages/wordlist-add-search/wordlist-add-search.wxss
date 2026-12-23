@@ -593,6 +593,32 @@
   color: #909399;
 }
 
+/* #031 提交未收录单词入口（次级描边入口条，紧贴 AI 查词正上方） */
+.missing-word-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 11px 14px;
+  margin-bottom: 10px;
+  background: #FFFFFF;
+  border: 1px solid #DCDFE6;
+  border-radius: 10px;
+}
+
+.missing-word-entry:active {
+  background: #F5F7FA;
+}
+
+.missing-word-inline {
+  margin-top: 12px;
+}
+
+.missing-word-entry-text {
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.4;
+}
+
 .ai-search-entry {
   display: flex;
   align-items: center;

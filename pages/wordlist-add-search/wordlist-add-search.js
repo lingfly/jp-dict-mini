@@ -14,6 +14,8 @@ const recentSearch = require('../../utils/recentSearch')
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 // #019 重新学习需要 epoch 乐观锁，走 FSRS 数据源（与复习页/词单详情页同一入口）
 const dataSource = require('../../utils/fsrs/dataSource')
+// #031 未收录单词预填词处理
+const { normalizePrefillKeyword } = require('../../utils/missingWord')
 
 // 分组弹层里「无分组」这一固定选项的 key（不是真实分组 id）
 const NONE_GROUP_KEY = '__none_group__'
@@ -222,6 +224,19 @@ Page({
   /** 自定义导航栏返回：列表态才真正返回上一页（词单详情） */
   goBack() {
     wx.navigateBack()
+  },
+
+  /** #031 跳转未收录单词提交页：严格取当前搜索框内容去首尾空白并截断至 100 字 */
+  goSubmitMissingWord() {
+    if (this._navigating) return
+    const prefill = normalizePrefillKeyword(this.data.searchKeyword)
+    const query = prefill ? `?keyword=${encodeURIComponent(prefill)}` : ''
+    this._navigating = true
+    this.dismissKeyboard()
+    wx.navigateTo({
+      url: `/pages/missing-word-submit/missing-word-submit${query}`,
+      complete: () => { this._navigating = false }
+    })
   },
 
   /**

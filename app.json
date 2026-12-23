@@ -26,7 +26,9 @@
     "pages/correction-definition-edit/correction-definition-edit",
     "pages/wordlist-add-search/wordlist-add-search",
     "pages/search-result/search-result",
-    "pages/search-detail/search-detail"
+    "pages/search-detail/search-detail",
+    "pages/missing-word-submit/missing-word-submit",
+    "pages/missing-word-list/missing-word-list"
   ],
   "tabBar": {
     "color": "#909399",

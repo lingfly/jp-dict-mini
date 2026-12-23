@@ -8,6 +8,9 @@
     <view class="tab-item {{currentTab === 'definition' ? 'active' : ''}}" bindtap="switchTab" data-tab="definition">
       <text>释义纠错</text>
     </view>
+    <view class="tab-item {{currentTab === 'missing' ? 'active' : ''}}" bindtap="switchTab" data-tab="missing">
+      <text>未收录单词</text>
+    </view>
   </view>
 
   <!-- 单词纠错列表 -->
@@ -114,6 +117,62 @@
         <view wx:if="{{item.createdAt}}" class="card-footer">
           <text class="time-text">{{item.createdAt}}</text>
         </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- #031 未收录单词列表（本人全部提交，纯只读，不分状态筛选） -->
+  <view wx:if="{{currentTab === 'missing'}}" class="list-section">
+    <view wx:if="{{missingLoading && missingList.length === 0}}" class="loading-state">
+      <text>加载中...</text>
+    </view>
+
+    <view wx:elif="{{missingError && missingList.length === 0}}" class="error-state card readonly-card">
+      <text class="error-text">加载失败，请重试</text>
+      <view class="retry-btn" bindtap="retryMissingList">重试</view>
+    </view>
+
+    <view wx:elif="{{missingList.length === 0}}" class="empty-state card readonly-card">
+      <view class="empty-icon">📮</view>
+      <text class="empty-text">暂无未收录单词记录</text>
+    </view>
+
+    <view wx:else class="missing-list">
+      <view
+        wx:for="{{missingList}}"
+        wx:key="id"
+        wx:for-item="item"
+        class="missing-card card readonly-card"
+      >
+        <view class="card-header">
+          <view class="card-word">
+            <text class="word-kanji">{{item.kanji}}</text>
+            <text wx:if="{{item.kana}}" class="word-kana">{{item.kana}}</text>
+          </view>
+          <text class="status-tag {{item.isProcessed ? 'status-approved' : 'status-pending'}}">{{item.statusLabel}}</text>
+        </view>
+
+        <view wx:if="{{item.remark}}" class="remark-row">
+          <text class="remark-label">说明</text>
+          <text class="remark-text">{{item.remark}}</text>
+        </view>
+
+        <view wx:if="{{item.createdAtText || (item.isProcessed && item.processedAtText)}}" class="card-footer missing-card-footer">
+          <text wx:if="{{item.createdAtText}}" class="time-text">提交时间：{{item.createdAtText}}</text>
+          <text wx:if="{{item.isProcessed && item.processedAtText}}" class="time-text">处理时间：{{item.processedAtText}}</text>
+        </view>
+      </view>
+
+      <!-- 翻页区 -->
+      <view
+        wx:if="{{missingHasMore}}"
+        class="load-more-btn {{missingLoadingMore ? 'loading' : ''}}"
+        bindtap="loadMoreMissing"
+      >
+        <text>{{missingLoadingMore ? '加载中...' : '加载更多'}}</text>
+      </view>
+      <view wx:else class="no-more-hint">
+        <text>没有更多了</text>
       </view>
     </view>
   </view>
