@@ -17,8 +17,10 @@
         <input 
           class="number-input" 
           type="number" 
-          value="{{learningConfig.dailyNewWords}}" 
-          bindblur="onChangeDailyNewWords"
+          value="{{dailyNewWordsInput}}" 
+          bindinput="onDailyNewWordsInput"
+          bindconfirm="onDailyNewWordsConfirm"
+          bindblur="onDailyNewWordsBlur"
           placeholder="10"
         />
         <text class="setting-unit">个/天</text>
@@ -67,6 +69,20 @@
           bindchange="onToggleCollapseOnReview"
           color="#5B8C7D"
         />
+      </view>
+    </view>
+
+    <!-- 异形表记展示模式（#033） -->
+    <view class="setting-item">
+      <view class="setting-label">
+        <text class="setting-title">异形表记</text>
+        <text class="setting-desc">单词详情中异形写法的展示方式</text>
+      </view>
+      <view class="setting-control">
+        <view class="model-selector" bindtap="showVariantPicker">
+          <text class="model-value">{{variantDisplayLabels[variantDisplayIndex]}}</text>
+          <text class="model-arrow">›</text>
+        </view>
       </view>
     </view>
 
@@ -134,8 +150,10 @@
           <input
             class="number-input"
             type="digit"
-            value="{{learningConfig.aiDictTemperature}}"
-            bindblur="onChangeTemperature"
+            value="{{aiDictTemperatureInput}}"
+            bindinput="onTemperatureInput"
+            bindconfirm="onTemperatureConfirm"
+            bindblur="onTemperatureBlur"
             placeholder="默认"
           />
         </view>
@@ -169,6 +187,23 @@
           </view>
         </view>
       </view>
+    </view>
+  </view>
+
+  <!-- 异形表记展示模式选择器（#033） -->
+  <view wx:if="{{showVariantPicker}}" class="picker-modal">
+    <view class="picker-mask" bindtap="cancelVariantPicker"></view>
+    <view class="picker-content">
+      <view class="picker-header">
+        <text class="picker-cancel" bindtap="cancelVariantPicker">取消</text>
+        <text class="picker-title">异形表记展示</text>
+        <text class="picker-confirm" bindtap="confirmVariantPicker">确定</text>
+      </view>
+      <picker-view value="{{[tempVariantIndex]}}" class="picker-view" bindchange="onVariantPickerChange">
+        <picker-view-column>
+          <view wx:for="{{variantDisplayLabels}}" wx:key="index" class="picker-item">{{item}}</view>
+        </picker-view-column>
+      </picker-view>
     </view>
   </view>
 

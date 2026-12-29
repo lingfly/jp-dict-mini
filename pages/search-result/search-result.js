@@ -5,6 +5,7 @@ const { wordApi, aiDictApi, userApi, authApi } = require('../../utils/api')
 const recentSearch = require('../../utils/recentSearch')
 const searchStage = require('../../utils/searchStage')
 const { normalizePrefillKeyword } = require('../../utils/missingWord')
+const learningConfigSync = require('../../utils/learningConfigSync')
 
 Page({
   data: {
@@ -60,11 +61,13 @@ Page({
     await this.doSearch(staged.keyword)
   },
 
-  /** 加载释义折叠配置与 AI 查词次数限制（沿用首页逻辑） */
+  /** 加载释义折叠配置与 AI 查词次数限制（#032：等待 AI 配置在途保存防竞态） */
   async loadCollapseConfig() {
     try {
+      await learningConfigSync.waitPendingSave('aiDictConfig')
       const res = await userApi.getLearningConfig()
-      if (res.code === 200 && res.data) {
+      if (res && res.code === 200 && res.data) {
+        learningConfigSync.applyServerConfig(res.data)
         this.setData({
           aiQueryLimit: res.data.aiQueryLimit != null ? res.data.aiQueryLimit : 0,
           aiQueryUsedToday: res.data.aiQueryUsedToday != null ? res.data.aiQueryUsedToday : 0,

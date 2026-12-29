@@ -6,6 +6,8 @@ const groupSource = require('../../utils/wordlistGroup')
 const dataSource = require('../../utils/fsrs/dataSource')
 const searchStage = require('../../utils/searchStage')
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
+const learningConfigSync = require('../../utils/learningConfigSync')
+const variantsUtil = require('../../utils/variants')
 
 Page({
   data: {
@@ -15,6 +17,11 @@ Page({
     currentAudio: null,
     statusBarHeight: 20,
     collapseDefinitionOnQuery: false,
+    // #033 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
+    variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantText: '',
+    variantsOverflow: false,
+    variantsExpanded: false,
     // 更多菜单
     showMenu: false,
     // #019 是否渲染「更多」按钮：AI 查词结果不渲染（AC-31）
@@ -71,11 +78,12 @@ Page({
 
     this.setData({ wordDetail })
 
-    // 释义展开态第一帧就要定下来，不能等网络：
-    // 先用本机缓存（上次拿到的「查词时折叠释义」设置）决定，缓存没有就按默认「展开」。
-    // 之前这里 await 了 waitForLogin + 配置请求，慢网/后端不可用时会一直停在「加载中...」——
-    // 详情内容本来就在暂存里，没有任何理由等网。
-    this.setData({ collapseDefinitionOnQuery: this._readCollapseCache() })
+    // 释义展开态与异形表记展示模式第一帧就要定下来，不能等网络：
+    // 先用本机缓存（由 utils/learningConfigSync 统一维护）决定，缓存没有就按默认。
+    this.setData({
+      collapseDefinitionOnQuery: learningConfigSync.getCollapseOnQueryCache(),
+      variantDisplayMode: learningConfigSync.getVariantDisplayModeCache()
+    })
     this.applyDetailState(wordDetail)
 
     // C-05：需要 token 的请求先等登录完成（不阻塞上面的首帧渲染）
@@ -87,16 +95,6 @@ Page({
     this.loadCollapseConfig()
   },
 
-  /** 读本机缓存的「查词时折叠释义」设置（没取到过就按 false＝展开） */
-  _readCollapseCache() {
-    try {
-      const v = wx.getStorageSync('collapseDefinitionOnQuery')
-      return v === true || v === 1
-    } catch (e) {
-      return false
-    }
-  },
-
   /**
    * 按详情对象推导依赖它的界面状态：
    * 释义展开、AI 反馈缓存、覆盖入口、更多菜单与「重新学习」的显隐。
@@ -105,10 +103,14 @@ Page({
     const expandAll = !this.data.collapseDefinitionOnQuery
     const definitions = (wordDetail && wordDetail.definitions) || []
     const feedback = this.getCachedAiFeedback(wordDetail._logId, this._resultIndex)
+    const variantText = variantsUtil.formatVariantsText(wordDetail && wordDetail.variants, this.data.variantDisplayMode)
 
     this.setData({
       loading: false,
       expandedSense: expandAll ? definitions.map((_, i) => i) : [],
+      variantText,
+      variantsOverflow: false,
+      variantsExpanded: false,
       aiFeedbackDone: !!feedback,
       aiFeedbackType: feedback || '',
       canOverride: this.computeCanOverride(wordDetail),
@@ -116,33 +118,89 @@ Page({
       canShowMore: !wordDetail._fromAi,
       // AC-29：不在学习列表（fsrsCard 为 null / 缺失）不渲染「重新学习」
       canReset: !wordDetail._fromAi && wordDetail.fsrsCard != null
+    }, () => {
+      this.measureVariantsOverflow(variantText)
     })
   },
 
-  /** 加载释义折叠配置（沿用首页逻辑；异步校正，失败不影响已渲染内容） */
+  /** 测量「其他表记」单行溢出态（#033 AC-10） */
+  measureVariantsOverflow(variantText) {
+    variantsUtil.measureVariantsOverflow(this, variantText, (isOverflow) => {
+      if (this.data.variantsOverflow !== isOverflow) {
+        this.setData({ variantsOverflow: isOverflow })
+      }
+    })
+  },
+
+  /** 溢出时点击「其他表记」切换多行展开/收起（#033 AC-10） */
+  toggleVariants() {
+    if (!this.data.variantsOverflow) return
+    this.setData({ variantsExpanded: !this.data.variantsExpanded })
+  },
+
+  /** 加载学习配置（#032 / #033：经 learningConfigSync 统一缓存与在途等待，失败保留最新本机缓存） */
   async loadCollapseConfig() {
     try {
+      await learningConfigSync.waitPendingSave(['collapseOnQuery', 'variantDisplayMode'])
+      if (this._unloaded) return
+      const cachedCollapse = learningConfigSync.getCollapseOnQueryCache()
+      const cachedVariantMode = learningConfigSync.getVariantDisplayModeCache()
+      const cachePatch = {}
+      if (cachedCollapse !== !!this.data.collapseDefinitionOnQuery) {
+        const definitions = (this.data.wordDetail && this.data.wordDetail.definitions) || []
+        cachePatch.collapseDefinitionOnQuery = cachedCollapse
+        cachePatch.expandedSense = cachedCollapse ? [] : definitions.map((_, i) => i)
+      }
+      if (cachedVariantMode !== this.data.variantDisplayMode) {
+        cachePatch.variantDisplayMode = cachedVariantMode
+        cachePatch.variantText = variantsUtil.formatVariantsText(
+          this.data.wordDetail && this.data.wordDetail.variants,
+          cachedVariantMode
+        )
+        cachePatch.variantsOverflow = false
+        cachePatch.variantsExpanded = false
+      }
+      if (Object.keys(cachePatch).length > 0) {
+        this.setData(cachePatch, () => {
+          if (cachePatch.variantText !== undefined) {
+            this.measureVariantsOverflow(cachePatch.variantText)
+          }
+        })
+      }
+
       const res = await userApi.getLearningConfig()
+      if (this._unloaded) return
       if (res && res.code === 200 && res.data) {
         const collapse = res.data.collapseDefinitionOnQuery === 1
-        // 落盘供下次进入时首帧直接用，避免「先展开再收起」
-        try {
-          wx.setStorageSync('collapseDefinitionOnQuery', collapse)
-        } catch (e) {
-          console.error('缓存释义折叠配置失败:', e)
-        }
-        // 与首帧用的缓存值一致就不动，避免无谓重排
+        const nextVariantMode = variantsUtil.normalizeVariantDisplayMode(res.data.variantDisplayMode)
+        // 落盘供下次进入时首帧直接用，避免闪烁
+        learningConfigSync.applyServerConfig(res.data)
+        const patch = {}
         if (collapse !== !!this.data.collapseDefinitionOnQuery) {
           const definitions = (this.data.wordDetail && this.data.wordDetail.definitions) || []
-          this.setData({
-            collapseDefinitionOnQuery: collapse,
-            expandedSense: collapse ? [] : definitions.map((_, i) => i)
+          patch.collapseDefinitionOnQuery = collapse
+          patch.expandedSense = collapse ? [] : definitions.map((_, i) => i)
+        }
+        if (nextVariantMode !== this.data.variantDisplayMode) {
+          patch.variantDisplayMode = nextVariantMode
+          patch.variantText = variantsUtil.formatVariantsText(
+            this.data.wordDetail && this.data.wordDetail.variants,
+            nextVariantMode
+          )
+          patch.variantsOverflow = false
+          patch.variantsExpanded = false
+        }
+        if (Object.keys(patch).length > 0) {
+          this.setData(patch, () => {
+            if (patch.variantText !== undefined) {
+              this.measureVariantsOverflow(patch.variantText)
+            }
           })
         }
       }
     } catch (e) {
-      // 取不到配置就沿用缓存/默认，不阻塞详情展示（C-06 出口）
-      console.error('加载释义折叠配置失败:', e)
+      // 取不到配置就沿用最新本机缓存，不退回旧值、不阻塞详情展示（C-06 出口）
+      console.error('加载学习配置失败:', e)
     }
   },
 
@@ -967,6 +1025,7 @@ Page({
   },
 
   onUnload() {
+    this._unloaded = true
     if (this.data.currentAudio) {
       this.data.currentAudio.stop()
       this.data.currentAudio.destroy()

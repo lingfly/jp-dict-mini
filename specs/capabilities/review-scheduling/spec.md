@@ -8,8 +8,10 @@ owned_paths:
   - utils/fsrs/
   - utils/reviewTimer.js
   - utils/reviewQueueSignal.js
+  - utils/learningConfigSync.js
+  - utils/variants.js
   - utils/api.js
-last_reviewed: 2026-12-04
+last_reviewed: 2026-12-29
 ---
 
 # 能力：复习调度（review-scheduling）
@@ -91,12 +93,12 @@ last_reviewed: 2026-12-04
 - **AC-RS-23** 当计算评分预览或下次复习时，系统应使用当前参数，优先级为：本次运行内设置页保存值 → 服务端 → 本机缓存（仅请求失败）→ 默认值。
 - **AC-RS-24** 当服务端返回参数时，系统应使用服务端值计算并写入本机缓存；缓存不得覆盖服务端值。
 - **AC-RS-25** 当参数请求失败且无缓存时，系统应使用默认值继续答题，不阻塞复习。
-- **AC-RS-26** 当设置页保存成功后，下一次展示卡片即使用新值；重启后从服务端重新读取并继续生效。
+- **AC-RS-26** 当设置页保存成功后，切回已停留的复习卡（问题阶段或答案阶段）时应立即按新参数刷新该卡评分按钮预览时间，且当前卡与后续卡片评分均使用新值；参数未变时切回不得重算预览（防 `enable_fuzz` 抖动）；下拉刷新与重启后从服务端重新读取并继续生效（`#032` 细化）。
 - **AC-RS-27** 参数变化不得修改已有卡片的 `due` / `stability` / `difficulty` / `state`，不得触发重排或批量写。
-- **AC-RS-28** 设置页应分为「通用设置」（现有四项，仅标题）、「复习参数」（标题行右侧「恢复默认」）、「管理员配置」三组。
+- **AC-RS-28** 设置页应分为「通用设置」（五项：每日新词数量、单词发音、查询时释义折叠、复习时释义折叠、异形表记，仅标题）、「复习参数」（标题行右侧「恢复默认」）、「管理员配置」三组（`#033` 更新）。
 - **AC-RS-29** 目标记忆保持率应为四档选择器（80%/85%/90%/95%，默认 90%）。
 - **AC-RS-30** 最大复习间隔应为六档选择器（30/90/180/365/730/不限，默认「不限」）。
-- **AC-RS-31** 保存时应只提交本次修改的字段（后端部分更新）；成功后更新显示并提示「已更新」。
+- **AC-RS-31** 保存时应通过统一学习配置更新接口（`PUT /api/user/learning-config`）只提交本次修改的字段（部分更新）；成功后更新显示并提示「已更新」（`#033` 收口）。
 - **AC-RS-32** 当保存失败（业务码非 200，如 `2005`，或网络失败）时，界面应回滚；错误提示由 `utils/request.js` 统一给出一次，页面不得重复提示。
 - **AC-RS-33** 当用户确认「恢复默认」时，系统应显式提交两项默认值（`0.90` / `36500`）。
 - **AC-RS-34** 当服务端参数缺失、为 `null`、类型错误或不在档位集合内时，系统应按字段回落默认值，不得抛出 `FSRSValidationError`。
@@ -244,6 +246,17 @@ last_reviewed: 2026-12-04
 > 依据（#021）：`learnedCount` 取自 `GET /api/review/learning-status`，与「我的」页「已学习」同源；
 > 空态引导只解决"首次使用断点"，不改动 `#008` 的今日详情与 `#019` 的队列重拉。
 
+### R13 学习配置跨页即时生效与设置页保存（`#032`）
+
+设置页的「复习时释义折叠」「FSRS 复习参数」「每日新词数量」及管理员 AI 查词配置修改后，通过 `utils/learningConfigSync.js` 协调跨页状态与在途保存（不含「单词发音」`voiceConfig`）。
+
+- **AC-RS-96** 当用户在设置页切换「复习时释义折叠」并保存成功后，切回已打开的复习页时应立即生效：答案阶段当前卡义项统一折叠或展开，问题阶段翻开答案按新配置展示，空态安全仅更新配置，后续卡片按新配置；未修改配置切回时不得覆盖当前卡的手动展开/收起状态。
+- **AC-RS-97** 复习页下拉刷新时应先重新拉取最新学习配置并回写本机共享状态（防切 Tab 后被旧本机值反向覆盖）；若队列刷新失败保留当前卡，仍应按新配置同步当前卡折叠态与评分预览；若拉取配置失败则保留当前生效配置继续刷新队列。
+- **AC-RS-98** 设置页冷启动应等待静默登录完成后再拉取配置并刷新管理员身份；全部开关（查询折叠 / 复习折叠 / AI 思维模式）、输入框与选择器在服务端非 200 业务码或网络异常时均须回滚原展示值且不同步其他页面。
+- **AC-RS-99** 设置页「每日新词数量」（1~100 纯整数）与「AI 温度参数」（留空或 0.00~2.00 纯数字）支持确认键、失焦与离开页保底保存，严格正则校验、等价数值去重、同值在途防重；非法值在失焦/确认时提示并回滚原值，直接离开时静默放弃；「我的」页与词单详情页拉取学习状态前应等待每日新词在途保存落定，消除并发读旧值。
+- **AC-RS-100** 设置页管理员「AI 查词模型」与「AI 推理强度」选择器须正确取单列下标且对同值选择跳过提交（原值为空选首项正常提交）；用户退出登录时应清除本机学习配置缓存与内存同步状态（不动 `#004` FSRS 缓存）。
+- **AC-RS-101** 设置页全部 11 项学习配置统一经 `PUT /api/user/learning-config` 提交精确部分更新（清空 AI 温度显式传 `{ aiDictTemperature: null }`，恢复 FSRS 默认双字段提交，非 200 与网络异常全项回滚）；新增「异形表记」三档选择器（`0` 不展示 / `1` 仅展示常用，默认 / `2` 全量展示）；复习页仅在**答案阶段**的 JLPT/词性标签下方按配置展示「其他表记：…」（问题阶段不展示），默认单行截断且真实测宽溢出时显示 `▼` 支持展开/收起，切回复习页 `onShow` 即时生效、下拉刷新回写本机共享状态、切卡重置收起态（`#033`）。
+
 ## 5. 边界与异常
 
 | 场景 | 预期行为 | 当前实现 |
@@ -283,8 +296,8 @@ last_reviewed: 2026-12-04
 | `/api/fsrs/due-forecast` | GET | 学习统计：`data.days`（106 项，前 90 + 今天 + 后 15）；未来日 `cognitive`/`reviewAndNew`/`durationSeconds` 为 `null`，历史日 `due` 为 `null` |
 | `/api/fsrs/due-forecast/today` | GET | 完成页今日详情：`data` 为单个日项对象（`date`/`due`/`durationSeconds`/`cognitive`/`reviewAndNew`），与主接口今天项逐字段相等 |
 | `/api/review/learning-status` | GET | 学习状态：`data.learnedCount`（已学习卡片数）、`masteredCount`、`dailyNewWords`、`todaySelectedCount`；`#021` 用 `learnedCount` 判定空态引导 |
-| `/api/user/learning-config` | GET | 读取 FSRS 参数：`fsrsRequestRetention` / `fsrsMaximumInterval`（始终 number，非 `null`） |
-| `/api/user/learning-config/fsrs-config` | PUT | 部分更新 FSRS 参数；只传改动字段；失败业务码 `2005` |
+| `/api/user/learning-config` | GET | 读取学习配置：含 `fsrsRequestRetention` / `fsrsMaximumInterval`、`collapseDefinitionOnReview`、`variantDisplayMode`（`0/1/2`，默认 `1`）等 |
+| `/api/user/learning-config` | PUT | 统一部分更新学习配置（`#033` 收口，取代旧 6 个子端点）：只传本次修改字段；4 项可空 AI 字段支持传 `null` 清空恢复默认；失败业务码 `2005` |
 
 **版本约束**：`FSRS_VERSION = '5.4.1'`，必须与前端 ts-fsrs 版本一致，否则服务端可能拒绝或算出不同间隔。
 
@@ -312,3 +325,5 @@ last_reviewed: 2026-12-04
 | 2026-10-29 | 触感触发点由 `tap`（松手）改为 `touchstart`（按下），评分键与空白区一致 | `changes/012-press-vibration/` |
 | 2026-12-02 | `#019` 复习页「更多」去掉「重新学习」（点「忘记」即可重新学），补「删除单词」并明确删除后的计数口径（AC-RS-71 ~ AC-RS-75）；新增复习队列跨页失效信号与静默重拉（AC-RS-76 ~ AC-RS-84），`utils/reviewQueueSignal.js` 纳入本能力 `owned_paths` | `changes/019-search-clear-result-page/` |
 | 2026-12-04 | `#021` 未开始学习时空态引导：`learnedCount === 0` 展示引导卡并一次性落「全部」词单；判定中占位、失败按未知、不请求今日详情（AC-RS-85 ~ AC-RS-95） | `changes/021-review-empty-guide/` |
+| 2026-12-29 | `#032` 学习配置跨页即时生效与设置页保存修复（不含单词发音）：新增 `utils/learningConfigSync.js` 纳入 `owned_paths`；细化 AC-RS-26（切回当前卡立即刷新 FSRS 预览且参数未变不重算）；新增 AC-RS-96 ~ AC-RS-100（复习折叠切回/下拉即时同步防反写、设置页非 200 回滚、双输入框严格校验/保底保存与在途等待防竞态、管理员 picker 修复、登出清理本机配置状态） | `changes/032-learning-config-sync/` |
+| 2026-12-29 | `#033` 适配统一学习配置接口 `PUT /api/user/learning-config`（移除旧 6 个子端点封装，全部 11 项精确部分更新与失败回滚）；设置页「通用设置」新增「异形表记」三档选择器；复习页答案阶段按配置展示「其他表记：…」并支持溢出展开/收起与 `onShow` 即时同步（问题阶段不展示）；新增 `utils/variants.js` 纳入 `owned_paths`（更新 AC-RS-28、AC-RS-31，新增 AC-RS-101） | `changes/033-word-variant-and-config-api/` |

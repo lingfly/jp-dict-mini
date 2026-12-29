@@ -16,6 +16,9 @@ const reviewQueueSignal = require('../../utils/reviewQueueSignal')
 const dataSource = require('../../utils/fsrs/dataSource')
 // #031 未收录单词预填词处理
 const { normalizePrefillKeyword } = require('../../utils/missingWord')
+// #032 / #033 学习配置本机缓存与在途保存同步、异形表记过滤与溢出测量
+const learningConfigSync = require('../../utils/learningConfigSync')
+const variantsUtil = require('../../utils/variants')
 
 // 分组弹层里「无分组」这一固定选项的 key（不是真实分组 id）
 const NONE_GROUP_KEY = '__none_group__'
@@ -64,8 +67,12 @@ Page({
     hasMoreResults: false,
     loadingMore: false,
 
-    // 释义折叠配置
+    // 释义折叠与异形表记展示配置（#032 / #033）
     collapseDefinitionOnQuery: false,
+    variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantText: '',
+    variantsOverflow: false,
+    variantsExpanded: false,
 
     // AI 查词
     showAiSearch: false,
@@ -113,7 +120,12 @@ Page({
     this.setData({ statusBarHeight: windowInfo.statusBarHeight || 20 })
 
     // #018 最近查询：本地数据，不依赖登录，立即渲染
-    this.setData({ recentSearches: recentSearch.list() })
+    // #032 / #033 释义折叠与异形展示模式：先读本机最新缓存兜底，避免配置接口失败退回硬编码默认
+    this.setData({
+      recentSearches: recentSearch.list(),
+      collapseDefinitionOnQuery: learningConfigSync.getCollapseOnQueryCache(),
+      variantDisplayMode: learningConfigSync.getVariantDisplayModeCache()
+    })
 
     // wordListId 全程字符串，禁止 Number()
     const wordListId = options.wordListId ? String(options.wordListId) : ''
@@ -285,15 +297,40 @@ Page({
     }
   },
 
-  /** 加载释义折叠配置 + AI 查词配置/次数限制（与 home.loadCollapseConfig 一致） */
+  /** 加载释义折叠、异形表记展示与 AI 查词配置（#032 / #033：等待在途保存，成功写回缓存，失败保本机缓存） */
   async loadCollapseConfig() {
     try {
+      await learningConfigSync.waitPendingSave(['collapseOnQuery', 'variantDisplayMode', 'aiDictConfig'])
+      if (this._unloaded) return
+      const cachedCollapse = learningConfigSync.getCollapseOnQueryCache()
+      const cachedVariantMode = learningConfigSync.getVariantDisplayModeCache()
+      const cachePatch = {}
+      if (cachedCollapse !== !!this.data.collapseDefinitionOnQuery) {
+        cachePatch.collapseDefinitionOnQuery = cachedCollapse
+      }
+      if (cachedVariantMode !== this.data.variantDisplayMode) {
+        cachePatch.variantDisplayMode = cachedVariantMode
+        if (this.data.wordDetail) {
+          cachePatch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, cachedVariantMode)
+          cachePatch.variantsOverflow = false
+          cachePatch.variantsExpanded = false
+        }
+      }
+      if (Object.keys(cachePatch).length > 0) {
+        this.setData(cachePatch, () => {
+          if (cachePatch.variantText !== undefined) {
+            this.measureVariantsOverflow(cachePatch.variantText)
+          }
+        })
+      }
+
       const res = await userApi.getLearningConfig()
-      if (res.code === 200 && res.data) {
+      if (this._unloaded) return
+      if (res && res.code === 200 && res.data) {
         this.applyLearningConfig(res.data)
       }
     } catch (e) {
-      console.error('加载释义折叠配置失败:', e)
+      console.error('加载学习配置失败:', e)
     }
   },
 
@@ -310,16 +347,44 @@ Page({
   },
 
   applyLearningConfig(data) {
-    this.setData({
+    learningConfigSync.applyServerConfig(data)
+    const nextVariantMode = variantsUtil.normalizeVariantDisplayMode(data.variantDisplayMode)
+    const patch = {
       collapseDefinitionOnQuery: data.collapseDefinitionOnQuery === 1,
+      variantDisplayMode: nextVariantMode,
       aiQueryLimit: data.aiQueryLimit != null ? data.aiQueryLimit : 0,
       aiQueryUsedToday: data.aiQueryUsedToday != null ? data.aiQueryUsedToday : 0,
       aiDictModel: data.aiDictModel || null,
       aiDictTemperature: data.aiDictTemperature != null ? parseFloat(data.aiDictTemperature) : null,
       aiDictThinking: data.aiDictThinking === 1,
       aiDictReasoningEffort: data.aiDictReasoningEffort || null
+    }
+    if (this.data.wordDetail && nextVariantMode !== this.data.variantDisplayMode) {
+      patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, nextVariantMode)
+      patch.variantsOverflow = false
+      patch.variantsExpanded = false
+    }
+    this.setData(patch, () => {
+      if (patch.variantText !== undefined) {
+        this.measureVariantsOverflow(patch.variantText)
+      }
     })
     this._updateAiQueryRemain()
+  },
+
+  /** 测量「其他表记」单行溢出态（#033 AC-10） */
+  measureVariantsOverflow(variantText) {
+    variantsUtil.measureVariantsOverflow(this, variantText, (isOverflow) => {
+      if (this.data.variantsOverflow !== isOverflow) {
+        this.setData({ variantsOverflow: isOverflow })
+      }
+    })
+  },
+
+  /** 溢出时点击「其他表记」切换多行展开/收起（#033 AC-10） */
+  toggleVariants() {
+    if (!this.data.variantsOverflow) return
+    this.setData({ variantsExpanded: !this.data.variantsExpanded })
   },
 
   /** 根据 limit 与已用次数计算剩余次数及是否达上限 */
@@ -455,6 +520,9 @@ Page({
       searchKeyword: '',
       searchResults: [],
       wordDetail: null,
+      variantText: '',
+      variantsOverflow: false,
+      variantsExpanded: false,
       showAiSearch: false,
       isAiResult: false,
       canOverride: false,
@@ -520,10 +588,14 @@ Page({
     const expandAll = !this.data.collapseDefinitionOnQuery
     const definitions = wordDetail.definitions || []
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
+    const variantText = variantsUtil.formatVariantsText(wordDetail.variants, this.data.variantDisplayMode)
 
     this.setData({
       wordDetail,
       expandedSense: initialExpanded,
+      variantText,
+      variantsOverflow: false,
+      variantsExpanded: false,
       // 切到新词时先清空上一个词的归属，避免闪一下旧状态
       membership: { loaded: false, inList: false, groupId: null, groupName: '' },
       allRelations: [],
@@ -533,6 +605,7 @@ Page({
       canShowMore: !wordDetail._fromAi,
       canReset: !wordDetail._fromAi && wordDetail.fsrsCard != null
     }, () => {
+      this.measureVariantsOverflow(variantText)
       wx.pageScrollTo({ scrollTop: 0, duration: 0 })
     })
 
@@ -737,10 +810,16 @@ Page({
       if (!res || res.code !== 200 || !res.data) return
       const detail = res.data
       detail._resultIndex = this.data.wordDetail ? this.data.wordDetail._resultIndex : 0
+      const variantText = variantsUtil.formatVariantsText(detail.variants, this.data.variantDisplayMode)
       this.setData({
         wordDetail: detail,
+        variantText,
+        variantsOverflow: false,
+        variantsExpanded: false,
         canReset: detail.fsrsCard != null,
         canOverride: this.computeCanOverride(detail)
+      }, () => {
+        this.measureVariantsOverflow(variantText)
       })
     } catch (e) {
       console.error('重新加载详情失败:', e)
@@ -748,7 +827,13 @@ Page({
   },
 
   backToResults() {
-    this.setData({ wordDetail: null, canOverride: false }, () => {
+    this.setData({
+      wordDetail: null,
+      variantText: '',
+      variantsOverflow: false,
+      variantsExpanded: false,
+      canOverride: false
+    }, () => {
       // #018 AC-06 / AC-07：恢复进入详情前的列表位置。
       //
       // ⚠️ 必须**无条件**滚动（含 scrollTop = 0）：
@@ -860,10 +945,16 @@ Page({
 
       const expandAll = !this.data.collapseDefinitionOnQuery
       const definitions = newDetail.definitions || []
+      const variantText = variantsUtil.formatVariantsText(newDetail.variants, this.data.variantDisplayMode)
       this.setData({
         wordDetail: newDetail,
         expandedSense: expandAll ? definitions.map((_, i) => i) : [],
+        variantText,
+        variantsOverflow: false,
+        variantsExpanded: false,
         canOverride: this.computeCanOverride(newDetail)
+      }, () => {
+        this.measureVariantsOverflow(variantText)
       })
 
       // 同步替换结果列表同一条，返回列表看到的是覆盖后的内容

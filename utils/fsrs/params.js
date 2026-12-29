@@ -3,7 +3,7 @@
  *
  * 真值在服务端 learning-config：
  * - GET 返回 fsrsRequestRetention / fsrsMaximumInterval（v3 起始终为 number，非 null）
- * - PUT /api/user/learning-config/fsrs-config 为部分更新（传几项改几项）
+ * - PUT /api/user/learning-config 为统一部分更新（传几项改几项，#033 收口）
  *
  * 本模块负责：默认值、档位白名单、本机缓存（仅请求失败时兜底）、服务端字段映射。
  * 默认值必须与后端列默认值同值（0.900 / 36500），改一处必须同时改两处。

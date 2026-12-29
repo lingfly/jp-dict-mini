@@ -6,6 +6,9 @@ const { formatBadgeText } = require('../../utils/badge')
 const { createReviewTimer } = require('../../utils/reviewTimer')
 // #019 跨页队列失效信号：别处删除/重置后，本页 onShow 据此静默重拉队列
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
+// #032 / #033 跨页学习配置同步与异形表记过滤/溢出测量
+const learningConfigSync = require('../../utils/learningConfigSync')
+const variantsUtil = require('../../utils/variants')
 
 // 单词详情批量预取大小：避免复习时逐词查询详情，按批一次拉取
 const WORD_DETAIL_BATCH_SIZE = 20
@@ -31,6 +34,11 @@ Page({
     isAdmin: false,
     // 响应计时不在 data：由 this.timer 持有（utils/reviewTimer.js），生命周期切换不触发 setData
     collapseDefinitionOnReview: false,
+    // #033 异形表记按配置展示（仅答案阶段渲染，问题阶段不展示）
+    variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantText: '',
+    variantsOverflow: false,
+    variantsExpanded: false,
     ratingPreviews: [], // 四级评分对应的下次复习时间
     todayView: null, // 今日复习详情（#008）：null = 尚未就绪
     todayLoading: false, // 今日详情取数中：用「加载中...」占位，避免闪旧完成页（#008 AC-12）
@@ -49,7 +57,10 @@ Page({
     this.timer = createReviewTimer()
     // 参数未就绪前不展示可评分卡片：先占住 loading，避免闪现"今日已完成"（#004 AC-02 / AC-04）
     this._booting = true
-    this.setData({ loading: true })
+    this.setData({
+      loading: true,
+      variantDisplayMode: learningConfigSync.getVariantDisplayModeCache()
+    })
     // #019 AC-33：「删除单词」仅管理员可见，与 bootstrap 并行，不阻塞出卡
     this.checkAdmin()
     this.bootstrap()
@@ -75,8 +86,23 @@ Page({
   },
 
   onShow() {
+    this._isShown = true
     // 从其他页面 / 后台回来：恢复计时，离开期间不计入响应时间（#003 AC-02）
     if (this.timer) this.timer.resume()
+
+    // #032 / #033：先增量同步学习配置（带 !_booting 守卫，且早于队列失效重拉，确保新卡即用最新配置）；
+    // 若从设置页快速返回时仍有在途保存，待落定且本页仍在展示时再补同步一次，消除弱网竞态。
+    if (!this._booting) {
+      this.syncConfigOnShow()
+      const reviewConfigKeys = ['collapseOnReview', 'variantDisplayMode', 'fsrsConfig']
+      if (learningConfigSync.hasPendingSave(reviewConfigKeys)) {
+        learningConfigSync.waitPendingSave(reviewConfigKeys).then(() => {
+          if (this._isShown && !this._unloaded && !this._booting) {
+            this.syncConfigOnShow()
+          }
+        })
+      }
+    }
 
     // #019 AC-47 / AC-48：别处删除或重置过 → 只有"信号晚于上次拉取时间"才重拉，一次改动只拉一次。
     // AC-49：复习中重拉要 keepCurrent，避免盖掉正在看的卡片（见 initReview）。
@@ -99,16 +125,97 @@ Page({
     this.fetchLearningStatus()
   },
 
+  /** 生成当前 FSRS 参数指纹（用于判断 onShow 时是否需要重算评分预览） */
+  _getFsrsParamsKey() {
+    const p = fsrs.getParameters()
+    return `${p.requestRetention}:${p.maximumInterval}`
+  },
+
+  /**
+   * #032 / #033 切回复习页（或下拉刷新保留当前卡兜底）时按变化增量同步学习配置：
+   * 1) 复习时释义折叠：仅配置值实际变化时更新；答案阶段同步全部义项展开态，未变不覆盖手动展开（AC-02），空态安全跳过（AC-01）。
+   * 2) 异形表记展示模式（#033）：仅模式实际变化时重算当前卡 variantText（重置收起态）；若已在答案阶段则重测溢出。
+   * 3) FSRS 参数：当前卡存在（问题或答案阶段）且参数指纹变化时重算 ratingPreviews（AC-04）；未变不重算（防 enable_fuzz 抖动）。
+   * @param {Boolean} [compareCollapse] 可选的旧折叠基准值（供下拉刷新队列失败兜底比较）
+   * @param {Number} [compareVariantMode] 可选的旧异形模式基准值（供下拉刷新队列失败兜底比较）
+   */
+  syncConfigOnShow(compareCollapse, compareVariantMode) {
+    const patch = {}
+    const baseCollapse = compareCollapse !== undefined ? compareCollapse : this.data.collapseDefinitionOnReview
+    const latestCollapse = learningConfigSync.getCollapseOnReview()
+    if (latestCollapse !== null && latestCollapse !== baseCollapse) {
+      patch.collapseDefinitionOnReview = latestCollapse
+      if (this.data.currentWord && this.data.showAnswer) {
+        const definitions = (this.data.wordDetail && this.data.wordDetail.definitions) || []
+        patch.expandedSense = latestCollapse ? [] : definitions.map((_, i) => i)
+      }
+    }
+
+    const baseVariantMode = compareVariantMode !== undefined ? compareVariantMode : this.data.variantDisplayMode
+    const latestVariantMode = learningConfigSync.getVariantDisplayMode()
+    if (latestVariantMode !== null && latestVariantMode !== baseVariantMode) {
+      patch.variantDisplayMode = latestVariantMode
+      if (this.data.currentWord && this.data.wordDetail) {
+        patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, latestVariantMode)
+        patch.variantsOverflow = false
+        patch.variantsExpanded = false
+      }
+    }
+
+    const currentItem = this.queue[this.queueIndex]
+    const paramsKey = this._getFsrsParamsKey()
+    if (this.data.currentWord && currentItem && currentItem.fsrsCard && paramsKey !== this._cardFsrsParamsKey) {
+      patch.ratingPreviews = fsrs.getRatingPreviews(currentItem.fsrsCard, new Date())
+      this._cardFsrsParamsKey = paramsKey
+    }
+
+    if (Object.keys(patch).length > 0) {
+      this.setData(patch, () => {
+        if (patch.variantText !== undefined && this.data.showAnswer) {
+          this.measureVariantsOverflow(patch.variantText)
+        }
+      })
+    }
+  },
+
+  /** 测量「其他表记」单行溢出态（#033 AC-10，仅答案阶段 DOM 存在时调用） */
+  measureVariantsOverflow(variantText) {
+    variantsUtil.measureVariantsOverflow(this, variantText, (isOverflow) => {
+      if (this.data.variantsOverflow !== isOverflow) {
+        this.setData({ variantsOverflow: isOverflow })
+      }
+    })
+  },
+
+  /** 溢出时点击「其他表记」切换多行展开/收起（#033 AC-10） */
+  toggleVariants() {
+    if (!this.data.variantsOverflow) return
+    this.setData({ variantsExpanded: !this.data.variantsExpanded })
+  },
+
   onHide() {
+    this._isShown = false
     // 切 tab、进入纠错页、小程序退到后台：暂停计时（#003 AC-01）
     if (this.timer) this.timer.pause()
   },
 
-  /** 下拉刷新：重新拉取当天复习队列与今日统计 */
+  onUnload() {
+    this._isShown = false
+    this._unloaded = true
+  },
+
+  /** 下拉刷新：先重新拉取最新学习配置，再拉取当天复习队列与今日统计（#032 AC-03 / #033 AC-06） */
   async onPullDownRefresh() {
     try {
       this._lastFetchAt = Date.now()
+      const prevCollapse = this.data.collapseDefinitionOnReview
+      const prevVariantMode = this.data.variantDisplayMode
+      await this.loadLearningConfig()
       await this.initReview()
+      // 若队列刷新失败而保留了当前卡，仍按最新配置同步当前卡折叠态、异形展示与评分预览
+      if (this.data.loadError && this.data.currentWord) {
+        this.syncConfigOnShow(prevCollapse, prevVariantMode)
+      }
       await this.fetchLearningStatus()
     } finally {
       wx.stopPullDownRefresh()
@@ -137,10 +244,16 @@ Page({
   async loadLearningConfig() {
     try {
       await getApp().waitForLogin()
+      await learningConfigSync.waitPendingSave(['collapseOnReview', 'variantDisplayMode', 'fsrsConfig'])
       const res = await userApi.getLearningConfig()
       if (res && res.code === 200 && res.data) {
         fsrs.applyServerConfig(res.data)
-        this.setData({ collapseDefinitionOnReview: res.data.collapseDefinitionOnReview === 1 })
+        // #032 / #033：同步回写本机共享配置状态，防止下拉刷新后切 Tab 被旧本机值反向覆盖
+        learningConfigSync.applyServerConfig(res.data)
+        this.setData({
+          collapseDefinitionOnReview: res.data.collapseDefinitionOnReview === 1,
+          variantDisplayMode: variantsUtil.normalizeVariantDisplayMode(res.data.variantDisplayMode)
+        })
         return
       }
       // 非 200：请求层已统一提示；参数保持缓存/默认
@@ -245,7 +358,14 @@ Page({
 
       // 队列为空 → 显示空闲/完成态
       if (this.queue.length === 0) {
-        this.setData({ currentWord: null, wordDetail: null })
+        this._cardFsrsParamsKey = ''
+        this.setData({
+          currentWord: null,
+          wordDetail: null,
+          variantText: '',
+          variantsOverflow: false,
+          variantsExpanded: false
+        })
         if (this.data.learningStarted === false) {
           // #021 AC-01 / AC-05：未开始学习 → 空态由引导卡接管，不请求今日详情、不展示「今日暂无复习记录」
           this.setData({ todayView: null, todayLoading: false })
@@ -274,7 +394,14 @@ Page({
    */
   async showCurrentCard() {
     if (this.queueIndex >= this.queue.length) {
-      this.setData({ currentWord: null, wordDetail: null })
+      this._cardFsrsParamsKey = ''
+      this.setData({
+        currentWord: null,
+        wordDetail: null,
+        variantText: '',
+        variantsOverflow: false,
+        variantsExpanded: false
+      })
       this.updateStats()
       return false
     }
@@ -301,13 +428,16 @@ Page({
       return this.showCurrentCard()
     }
 
-    // 根据配置决定释义是否默认展开
+    // 根据配置决定释义是否默认展开，并预生成异形表记文本（仅答案阶段渲染，#033）
     const definitions = wordDetail.definitions || []
     const expandAll = !this.data.collapseDefinitionOnReview
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
+    const variantText = variantsUtil.formatVariantsText(wordDetail.variants, this.data.variantDisplayMode)
 
     // 预计算四级评分对应的下次复习时间（用于评分按钮下方展示）
     const ratingPreviews = fsrs.getRatingPreviews(item.fsrsCard, new Date())
+    // #032 AC-04：记录当前卡计算预览所用的 FSRS 参数指纹，切回仅参数真变时重算
+    this._cardFsrsParamsKey = this._getFsrsParamsKey()
 
     // 新卡开始计时（页面不可见时也安全：隐藏起点从此刻算起）
     this.timer.start()
@@ -316,6 +446,9 @@ Page({
       currentWord,
       wordDetail,
       expandedSense: initialExpanded,
+      variantText,
+      variantsOverflow: false,
+      variantsExpanded: false,
       wordType: item.type,
       hint: '',
       showAnswer: false,
@@ -644,10 +777,17 @@ Page({
     const definitions = (this.data.wordDetail && this.data.wordDetail.definitions) || []
     const expandAll = !this.data.collapseDefinitionOnReview
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
+    const nextShowAnswer = !this.data.showAnswer
 
     this.setData({
-      showAnswer: !this.data.showAnswer,
-      expandedSense: initialExpanded
+      showAnswer: nextShowAnswer,
+      expandedSense: initialExpanded,
+      variantsOverflow: false,
+      variantsExpanded: false
+    }, () => {
+      if (nextShowAnswer) {
+        this.measureVariantsOverflow(this.data.variantText)
+      }
     })
   },
 

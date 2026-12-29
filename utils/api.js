@@ -343,44 +343,14 @@ const authApi = {
  * 个人资料只读：当前用户信息统一取 authApi.getCurrentUser()，改资料请加新接口。
  */
 const userApi = {
-  // 获取学习配置
+  // 获取学习配置（#025：返回含 variantDisplayMode 的完整学习配置）
   getLearningConfig() {
     return get('/api/user/learning-config') // 需要 token
   },
 
-  // 更新每日新词数量
-  updateDailyNewWords(dailyNewWords) {
-    return put('/api/user/learning-config/daily-new-words', { dailyNewWords }) // 需要 token
-  },
-
-  // 更新单词发音配置
-  updateVoiceConfig(voiceConfig) {
-    return put('/api/user/learning-config/voice-config', { voiceConfig }) // 需要 token
-  },
-
-  // 更新查询时释义折叠配置
-  updateCollapseDefinitionOnQuery(collapseDefinitionOnQuery) {
-    return put('/api/user/learning-config/collapse-definition-on-query', { collapseDefinitionOnQuery }) // 需要 token
-  },
-
-  // 更新复习时释义折叠配置
-  updateCollapseDefinitionOnReview(collapseDefinitionOnReview) {
-    return put('/api/user/learning-config/collapse-definition-on-review', { collapseDefinitionOnReview }) // 需要 token
-  },
-
-  // 更新 AI 查词配置
-  updateAiDictConfig(aiDictModel, aiDictTemperature, aiDictThinking, aiDictReasoningEffort) {
-    return put('/api/user/learning-config/ai-dict-config', {
-      aiDictModel,
-      aiDictTemperature,
-      aiDictThinking,
-      aiDictReasoningEffort
-    }) // 需要 token
-  },
-
-  // 更新 FSRS 参数（#004）：部分更新，只传要改的字段；两项全传即同时修改
-  updateFsrsConfig(patch) {
-    return put('/api/user/learning-config/fsrs-config', patch) // 需要 token
+  // 统一部分更新学习配置（#025 / #033：只提交本次修改的字段；4 项可空 AI 字段支持显式传 null 清空恢复系统默认）
+  updateLearningConfig(patch) {
+    return put('/api/user/learning-config', patch || {}) // 需要 token
   }
 }
 

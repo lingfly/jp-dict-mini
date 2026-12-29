@@ -78,6 +78,20 @@
           <text wx:if="{{wordDetail.word.jlptLevel}}" class="word-tag">{{wordDetail.word.jlptLevel}}</text>
           <text wx:if="{{wordDetail.word.wordType}}" class="word-tag">{{wordDetail.word.wordType}}</text>
         </view>
+        <!-- 其他表记（#033：按配置筛选；默认单行截断，实际溢出时右侧显示 ▼ 点击展开/收起） -->
+        <view
+          wx:if="{{variantText}}"
+          class="word-variants {{variantsOverflow ? 'is-expandable' : ''}} {{variantsExpanded ? 'is-expanded' : ''}}"
+          bindtap="toggleVariants"
+        >
+          <view class="word-variants-content">
+            <text class="word-variants-label">其他表记：</text><text selectable="{{variantsExpanded || !variantsOverflow}}" class="word-variants-text jp-text">{{variantText}}</text>
+          </view>
+          <text wx:if="{{variantsOverflow}}" class="word-variants-toggle {{variantsExpanded ? 'expanded' : ''}}">▼</text>
+          <view class="word-variants-measure" aria-hidden="true">
+            <text class="word-variants-label">其他表记：</text><text class="word-variants-text jp-text">{{variantText}}</text>
+          </view>
+        </view>
       </view>
 
       <!-- 义项列表 -->

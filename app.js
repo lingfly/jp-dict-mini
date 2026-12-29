@@ -162,6 +162,9 @@ App({
 
     wx.removeStorageSync('token')
     wx.removeStorageSync('userInfo')
+    // #032 AC-15：退出登录清除本机学习配置缓存与内存同步状态，防止同机切号串配置
+    const learningConfigSync = require('./utils/learningConfigSync')
+    learningConfigSync.reset()
     console.log('登录信息已清除')
   },
 

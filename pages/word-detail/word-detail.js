@@ -7,6 +7,9 @@ const dataSource = require('../../utils/fsrs/dataSource')
 const wordNav = require('../../utils/wordNav')
 // #019 AC-46：删除/重置成功后通知复习页队列已过期（只加信号，不动本页结构与手势）
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
+// #032 / #033 学习配置本机缓存与在途保存同步、异形表记过滤与溢出测量
+const learningConfigSync = require('../../utils/learningConfigSync')
+const variantsUtil = require('../../utils/variants')
 
 /* ===== #017 + #020 左右滑动切换参数 =====
    手势判定、阻尼跟手、锁定纵向滚动都在视图层 pages/word-detail/swipe.wxs 同步完成；
@@ -22,6 +25,11 @@ Page({
     expandedSense: [],
     currentAudio: null,
     collapseDefinitionOnQuery: false,
+    // #033 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
+    variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantText: '',
+    variantsOverflow: false,
+    variantsExpanded: false,
     showMenu: false,
     // #025 是否渲染「重新学习」：仅当该词在当前用户学习列表（fsrsCard 非空，与另两页同口径）
     canReset: false,
@@ -70,7 +78,12 @@ Page({
     this.measurePageWidth()
     this.checkAdmin()
     if (wordId) {
-      this.setData({ wordId })
+      // #032 / #033：先按本机最新缓存初始化折叠与异形展示配置，避免接口失败退回硬编码默认
+      this.setData({
+        wordId,
+        collapseDefinitionOnQuery: learningConfigSync.getCollapseOnQueryCache(),
+        variantDisplayMode: learningConfigSync.getVariantDisplayModeCache()
+      })
       this.loadCollapseConfig().then(() => {
         this.loadWordDetail(wordId)
         this.loadFavoriteState(wordId)
@@ -94,16 +107,63 @@ Page({
     }
   },
 
-  /** 加载释义折叠配置 */
+  /** 加载学习配置（#032 / #033：等待登录与在途保存，成功写回缓存，失败沿用最新本机缓存） */
   async loadCollapseConfig() {
     try {
+      // C-05 / #032 AC-14 / #033 AC-11：冷启动等待静默登录完成后再拉取学习配置
+      await getApp().waitForLogin()
+      await learningConfigSync.waitPendingSave(['collapseOnQuery', 'variantDisplayMode'])
+      const cachedCollapse = learningConfigSync.getCollapseOnQueryCache()
+      const cachedVariantMode = learningConfigSync.getVariantDisplayModeCache()
+      const cachePatch = {}
+      if (cachedCollapse !== !!this.data.collapseDefinitionOnQuery) {
+        cachePatch.collapseDefinitionOnQuery = cachedCollapse
+      }
+      if (cachedVariantMode !== this.data.variantDisplayMode) {
+        cachePatch.variantDisplayMode = cachedVariantMode
+      }
+      if (Object.keys(cachePatch).length > 0 && !this._unloaded) {
+        this.setData(cachePatch)
+      }
+
       const res = await userApi.getLearningConfig()
-      if (res.code === 200 && res.data) {
-        this.setData({ collapseDefinitionOnQuery: res.data.collapseDefinitionOnQuery === 1 })
+      if (res && res.code === 200 && res.data && !this._unloaded) {
+        learningConfigSync.applyServerConfig(res.data)
+        const nextVariantMode = variantsUtil.normalizeVariantDisplayMode(res.data.variantDisplayMode)
+        const patch = {
+          collapseDefinitionOnQuery: res.data.collapseDefinitionOnQuery === 1,
+          variantDisplayMode: nextVariantMode
+        }
+        if (this.data.wordDetail && nextVariantMode !== this.data.variantDisplayMode) {
+          patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, nextVariantMode)
+          patch.variantsOverflow = false
+          patch.variantsExpanded = false
+        }
+        this.setData(patch, () => {
+          if (patch.variantText !== undefined) {
+            this.measureVariantsOverflow(patch.variantText)
+          }
+        })
       }
     } catch (e) {
-      console.error('加载释义折叠配置失败:', e)
+      // 失败保留最新本机缓存，不退回硬编码默认（C-06 出口 / #032 AC-07 / #033 AC-06）
+      console.error('加载学习配置失败:', e)
     }
+  },
+
+  /** 测量「其他表记」单行溢出态（#033 AC-10） */
+  measureVariantsOverflow(variantText) {
+    variantsUtil.measureVariantsOverflow(this, variantText, (isOverflow) => {
+      if (this.data.variantsOverflow !== isOverflow) {
+        this.setData({ variantsOverflow: isOverflow })
+      }
+    })
+  },
+
+  /** 溢出时点击「其他表记」切换多行展开/收起（#033 AC-10） */
+  toggleVariants() {
+    if (!this.data.variantsOverflow) return
+    this.setData({ variantsExpanded: !this.data.variantsExpanded })
   },
 
   /** 加载并缓存默认词单（收藏夹）ID */
@@ -426,6 +486,7 @@ Page({
     const definitions = detail.definitions || []
     const expandAll = !this.data.collapseDefinitionOnQuery
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
+    const variantText = variantsUtil.formatVariantsText(detail.variants, this.data.variantDisplayMode)
     const wordId = detail.word && detail.word.id != null ? String(detail.word.id) : ''
     const width = this._pageWidth || 375
     // 动画令牌：连续滑动时，旧定时器不得把新动画提前清掉
@@ -439,6 +500,9 @@ Page({
       // #025 AC-01/02：未学词（fsrsCard 为空/缺失、未登录）不渲染「重新学习」，口径与另两页一致
       canReset: detail.fsrsCard != null,
       expandedSense: initialExpanded,
+      variantText,
+      variantsOverflow: false,
+      variantsExpanded: false,
       navIndex: targetIndex,
       swiping: false,
       swipeLockY: false,
@@ -463,6 +527,7 @@ Page({
     }
 
     this.setData(patch, () => {
+      this.measureVariantsOverflow(variantText)
       if (delta === 0) return
       // 第 2 帧：打开 transition 并归位 → 新卡片从侧面滑入；同时清空 scrollIntoView 以便下次切词再次触发回顶
       setTimeout(() => {

@@ -6,6 +6,8 @@ const { createFabDrag } = require('../../utils/fabDrag')
 const wordNav = require('../../utils/wordNav')
 // #019 T16b：复习队列失效信号的统一入口
 const reviewQueueSignal = require('../../utils/reviewQueueSignal')
+// #032 等待每日新词在途保存，防止刚改完配置进词单读到旧上限
+const learningConfigSync = require('../../utils/learningConfigSync')
 
 // 未分组分区使用的固定 key
 const UNGROUPED_KEY = '__ungrouped__'
@@ -200,6 +202,7 @@ Page({
 
   async loadLearningStatus() {
     try {
+      await learningConfigSync.waitPendingSave('dailyNewWords')
       const res = await reviewApi.getLearningStatus()
       if (res.code === 200 && res.data) {
         const baseN = this.getTodaySelectedCount(res.data)

@@ -38,3 +38,5 @@
 | 029 | `029-word-detail-join-scroll-lock` | 单词详情页打开「加入词单」弹层时禁止底层详情页滚动穿透 | L2 | verified | 2026-12-22 | — |
 | 030 | `030-definition-correction-enhance` | 释义纠错增强（支持仅填补充说明 + 多行中文释义框 + 审核页可编辑采纳） | L2 | verified | 2026-12-22 | — |
 | 031 | `031-missing-word-submit` | 未收录单词提交与分页查看（查词页/词单内查词入口 + 我的纠错单列表 + 管理员分状态只读列表） | L2 | verified | 2026-12-23 | — |
+| 032 | `032-learning-config-sync` | 学习配置修改立即生效与设置页保存修复（不含单词发音） | L2 | verified | 2026-12-29 | — |
+| 033 | `033-word-variant-and-config-api` | 单词详情展示异形表记与适配统一学习配置接口（依赖后端 #020 / #025） | L2 | verified | 2026-12-29 | — |

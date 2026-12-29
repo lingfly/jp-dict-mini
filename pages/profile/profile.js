@@ -1,6 +1,7 @@
 // pages/profile/profile.js
 const app = getApp()
 const { authApi, reviewApi } = require('../../utils/api')
+const learningConfigSync = require('../../utils/learningConfigSync')
 
 Page({
   data: {
@@ -61,6 +62,8 @@ Page({
 
   async loadLearningStats() {
     try {
+      // #032 AC-08：若刚从设置页直接返回且每日新词保存仍在途中，先等待落定再拉取，防并发读旧值
+      await learningConfigSync.waitPendingSave('dailyNewWords')
       const res = await reviewApi.getLearningStatus()
       if (res.code === 200) {
         this.setData({

@@ -205,6 +205,64 @@ page {
   font-size: 12px;
 }
 
+/* 其他表记（#033：JLPT/词性标签下方，默认单行截断，溢出显示 ▼ 点击展开/收起） */
+.word-variants {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.word-variants-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.word-variants.is-expanded .word-variants-content {
+  white-space: normal;
+  word-break: break-all;
+  overflow: visible;
+}
+
+.word-variants-label {
+  color: #909399;
+}
+
+.word-variants-text {
+  color: #606266;
+}
+
+.word-variants-toggle {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: #909399;
+  transition: transform 0.2s;
+}
+
+.word-variants-toggle.expanded {
+  transform: rotate(180deg);
+}
+
+.word-variants-measure {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 20px;
+  z-index: -1;
+}
+
 /* 义项 */
 .sense-list {
   display: flex;
