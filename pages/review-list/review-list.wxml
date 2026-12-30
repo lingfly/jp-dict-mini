@@ -36,7 +36,7 @@
       <block wx:else>
         <view class="today-rows">
           <view wx:for="{{todayView.rows}}" wx:key="key" class="today-row">
-            <text class="today-icon">{{item.icon}}</text>
+            <view class="today-icon today-icon-{{item.key}}"></view>
             <view class="today-bar-wrap">
               <view class="today-bar" style="width: {{item.percent}}%; background: {{item.color}};"></view>
             </view>

@@ -41,3 +41,4 @@
 | 032 | `032-learning-config-sync` | 学习配置修改立即生效与设置页保存修复（不含单词发音） | L2 | verified | 2026-12-29 | — |
 | 033 | `033-word-variant-and-config-api` | 单词详情展示异形表记与适配统一学习配置接口（依赖后端 #020 / #025） | L2 | verified | 2026-12-29 | — |
 | 034 | `034-variant-uncommon-style` | 「全量展示」模式下非常用异形表记色阶区分（方案 A） | L2 | verified | 2026-12-30 | — |
+| 035 | `035-review-stats-color-unify` | 复习评分、完成页与学习统计图表配色统一及完成页极简线条表情 | L2 | verified | 2026-12-30 | — |

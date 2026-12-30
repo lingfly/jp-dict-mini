@@ -103,11 +103,35 @@
   gap: 10px;
 }
 
+/* 完成页四档极简矢量线条表情（#035：22px 同色细线圆框，原生 Base64 SVG 背景图，跨端一致） */
 .today-icon {
-  width: 24px;
-  font-size: 20px;
-  text-align: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 1px;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 22px 22px;
   flex-shrink: 0;
+}
+
+/* 简单 #5788C9：圆框 + 弯弯笑眼 + 开怀笑弧 */
+.today-icon-easy {
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOS4yNSIgc3Ryb2tlPSIjNTc4OEM5IiBzdHJva2Utd2lkdGg9IjEuNzUiIGZpbGw9Im5vbmUiLz48cGF0aCBkPSJNOCAxMC4zUTkuMiA4LjYgMTAuNCAxMC4zTTEzLjYgMTAuM1ExNC44IDguNiAxNiAxMC4zTTguMyAxMy44UTEyIDE3LjIgMTUuNyAxMy44IiBzdHJva2U9IiM1Nzg4QzkiIHN0cm9rZS13aWR0aD0iMS43NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+");
+}
+
+/* 认识 #5FA876：圆框 + 圆点眼 + 温和微笑弧 */
+.today-icon-good {
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOS4yNSIgc3Ryb2tlPSIjNUZBODc2IiBzdHJva2Utd2lkdGg9IjEuNzUiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSI5LjIiIGN5PSIxMC4xIiByPSIxLjE1IiBmaWxsPSIjNUZBODc2Ii8+PGNpcmNsZSBjeD0iMTQuOCIgY3k9IjEwLjEiIHI9IjEuMTUiIGZpbGw9IiM1RkE4NzYiLz48cGF0aCBkPSJNOC45IDE0UTEyIDE2LjQgMTUuMSAxNCIgc3Ryb2tlPSIjNUZBODc2IiBzdHJva2Utd2lkdGg9IjEuNzUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIvPjwvc3ZnPg==");
+}
+
+/* 模糊 #E2A84B：圆框 + 圆点眼 + 波浪犹疑嘴 */
+.today-icon-hard {
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOS4yNSIgc3Ryb2tlPSIjRTJBODRCIiBzdHJva2Utd2lkdGg9IjEuNzUiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSI5LjIiIGN5PSIxMC4xIiByPSIxLjE1IiBmaWxsPSIjRTJBODRCIi8+PGNpcmNsZSBjeD0iMTQuOCIgY3k9IjEwLjEiIHI9IjEuMTUiIGZpbGw9IiNFMkE4NEIiLz48cGF0aCBkPSJNOC42IDE0LjdRMTAuMyAxMy40IDEyIDE0LjdUMTUuNCAxNC43IiBzdHJva2U9IiNFMkE4NEIiIHN0cm9rZS13aWR0aD0iMS43NSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBmaWxsPSJub25lIi8+PC9zdmc+");
+}
+
+/* 忘记 #DC6D62：圆框 + 圆点眼 + 下弯撇嘴 */
+.today-icon-forgot {
+  background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOS4yNSIgc3Ryb2tlPSIjREM2RDYyIiBzdHJva2Utd2lkdGg9IjEuNzUiIGZpbGw9Im5vbmUiLz48Y2lyY2xlIGN4PSI5LjIiIGN5PSIxMC4yIiByPSIxLjE1IiBmaWxsPSIjREM2RDYyIi8+PGNpcmNsZSBjeD0iMTQuOCIgY3k9IjEwLjIiIHI9IjEuMTUiIGZpbGw9IiNEQzZENjIiLz48cGF0aCBkPSJNOSAxNS43UTEyIDEzLjMgMTUgMTUuNyIgc3Ryb2tlPSIjREM2RDYyIiBzdHJva2Utd2lkdGg9IjEuNzUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIvPjwvc3ZnPg==");
 }
 
 .today-bar-wrap {
@@ -604,36 +628,37 @@
   transform: scale(0.96);
 }
 
+/* #035 统一四档认知配色：忘记 #DC6D62 / 模糊 #E2A84B / 认识 #5FA876 / 简单 #5788C9 */
 .score-btn.forget {
-  background: rgba(245, 108, 108, 0.12);
+  background: rgba(220, 109, 98, 0.12);
 }
 
 .score-btn.forget:active {
-  background: rgba(245, 108, 108, 0.22);
+  background: rgba(220, 109, 98, 0.22);
 }
 
 .score-btn.vague {
-  background: rgba(230, 162, 60, 0.12);
+  background: rgba(226, 168, 75, 0.12);
 }
 
 .score-btn.vague:active {
-  background: rgba(230, 162, 60, 0.22);
+  background: rgba(226, 168, 75, 0.22);
 }
 
 .score-btn.know {
-  background: rgba(103, 194, 58, 0.12);
+  background: rgba(95, 168, 118, 0.12);
 }
 
 .score-btn.know:active {
-  background: rgba(103, 194, 58, 0.22);
+  background: rgba(95, 168, 118, 0.22);
 }
 
 .score-btn.easy {
-  background: rgba(64, 158, 255, 0.12);
+  background: rgba(87, 136, 201, 0.12);
 }
 
 .score-btn.easy:active {
-  background: rgba(64, 158, 255, 0.22);
+  background: rgba(87, 136, 201, 0.22);
 }
 
 /* 按下加深（#006 AC-01）：hover-class 在真机上比 :active 即时，0.40 为最终加深档 */
@@ -645,19 +670,19 @@
 }
 
 .score-btn-hover-forget {
-  background: rgba(245, 108, 108, 0.40);
+  background: rgba(220, 109, 98, 0.40);
 }
 
 .score-btn-hover-vague {
-  background: rgba(230, 162, 60, 0.40);
+  background: rgba(226, 168, 75, 0.40);
 }
 
 .score-btn-hover-know {
-  background: rgba(103, 194, 58, 0.40);
+  background: rgba(95, 168, 118, 0.40);
 }
 
 .score-btn-hover-easy {
-  background: rgba(64, 158, 255, 0.40);
+  background: rgba(87, 136, 201, 0.40);
 }
 
 .score-label {

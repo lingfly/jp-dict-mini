@@ -13,6 +13,14 @@ const variantsUtil = require('../../utils/variants')
 // 单词详情批量预取大小：避免复习时逐词查询详情，按批一次拉取
 const WORD_DETAIL_BATCH_SIZE = 20
 
+// #035 统一四档认知配色（与评分按钮、学习统计「认知情况」严格一致；左侧线条表情见 review-list.wxss .today-icon-*）
+const TODAY_COGNITIVE_ROWS = [
+  { key: 'easy', label: '简单', color: '#5788C9' },
+  { key: 'good', label: '认识', color: '#5FA876' },
+  { key: 'hard', label: '模糊', color: '#E2A84B' },
+  { key: 'forgot', label: '忘记', color: '#DC6D62' }
+]
+
 Page({
   data: {
     loading: false,
@@ -658,7 +666,7 @@ Page({
   },
 
   /**
-   * 详情接口失败时的空数据视图：版式与成功态一致，数值为「—」（#008 AC-04）
+   * 详情接口失败时的空数据视图：版式与成功态一致，数值为「—」（#008 AC-04 / #035 统一色板）
    */
   buildEmptyTodayView() {
     const placeholder = '—'
@@ -666,12 +674,13 @@ Page({
       dateText: this.localDateKey().replace(/-/g, '/'),
       empty: false,
       noData: true,
-      rows: [
-        { key: 'easy', icon: '😎', label: '简单', value: placeholder, percent: 0, color: '#409EFF' },
-        { key: 'good', icon: '🙂', label: '认识', value: placeholder, percent: 0, color: '#5B8C7D' },
-        { key: 'hard', icon: '😐', label: '模糊', value: placeholder, percent: 0, color: '#E6A23C' },
-        { key: 'forgot', icon: '😕', label: '忘记', value: placeholder, percent: 0, color: '#F56C6C' }
-      ],
+      rows: TODAY_COGNITIVE_ROWS.map((row) => ({
+        key: row.key,
+        label: row.label,
+        value: placeholder,
+        percent: 0,
+        color: row.color
+      })),
       newLearned: placeholder,
       review: placeholder,
       durationText: placeholder
@@ -679,15 +688,17 @@ Page({
   },
 
   /**
-   * 接口日项 → 页面派生数据（#008 AC-06 ~ AC-10）
+   * 接口日项 → 页面派生数据（#008 AC-06 ~ AC-10 / #035 统一色板）
    */
   buildTodayView(data) {
     const cognitive = data.cognitive || {}
-    const easy = Number(cognitive.easy) || 0
-    const good = Number(cognitive.good) || 0
-    const hard = Number(cognitive.hard) || 0
-    const forgot = Number(cognitive.forgot) || 0
-    const sum = easy + good + hard + forgot
+    const counts = {
+      easy: Number(cognitive.easy) || 0,
+      good: Number(cognitive.good) || 0,
+      hard: Number(cognitive.hard) || 0,
+      forgot: Number(cognitive.forgot) || 0
+    }
+    const sum = counts.easy + counts.good + counts.hard + counts.forgot
     // 条长按四档之和归一；和为 0 时不绘制填充（AC-07）
     const percentOf = (value) => (sum > 0 ? Math.round((value / sum) * 1000) / 10 : 0)
     const reviewAndNew = data.reviewAndNew || {}
@@ -695,12 +706,13 @@ Page({
     return {
       dateText: this.formatDateSlash(data.date),
       empty: sum === 0,
-      rows: [
-        { key: 'easy', icon: '😎', label: '简单', value: easy, percent: percentOf(easy), color: '#409EFF' },
-        { key: 'good', icon: '🙂', label: '认识', value: good, percent: percentOf(good), color: '#5B8C7D' },
-        { key: 'hard', icon: '😐', label: '模糊', value: hard, percent: percentOf(hard), color: '#E6A23C' },
-        { key: 'forgot', icon: '😕', label: '忘记', value: forgot, percent: percentOf(forgot), color: '#F56C6C' }
-      ],
+      rows: TODAY_COGNITIVE_ROWS.map((row) => ({
+        key: row.key,
+        label: row.label,
+        value: counts[row.key],
+        percent: percentOf(counts[row.key]),
+        color: row.color
+      })),
       newLearned: Number(reviewAndNew.newLearned) || 0,
       review: Number(reviewAndNew.review) || 0,
       durationText: this.formatDurationText(Number(data.durationSeconds) || 0)

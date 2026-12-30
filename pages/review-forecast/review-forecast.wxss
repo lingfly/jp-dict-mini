@@ -133,35 +133,35 @@
   min-height: 4rpx;
 }
 
-/* 认知图自下而上：简单(深绿) / 认识(中绿) / 模糊(黄) / 忘记(红) / 待学(灰)
+/* 认知图自下而上（#035 统一色板）：简单(晴空蓝) / 认识(若竹绿) / 模糊(暖琥珀) / 忘记(珊瑚茜红) / 待学(灰)
    段与段之间不留圆角：柱顶是动态的最上一段，无法用 CSS 选中，统一直角最稳 */
 .seg-easy {
-  background: #5B8C7D;
+  background: #5788C9;
 }
 
 .seg-good {
-  background: #8FB5A8;
+  background: #5FA876;
 }
 
 .seg-hard {
-  background: #E6A23C;
+  background: #E2A84B;
 }
 
 .seg-forgot {
-  background: #E15A5A;
+  background: #DC6D62;
 }
 
 .seg-due {
   background: #C0C4CC;
 }
 
-/* 新学复习图自下而上：新学(浅绿) / 复习(深绿) */
+/* 新学复习图自下而上（#035 复用同色板）：新学(若竹绿) / 复习(暖琥珀) / 待学(灰) */
 .seg-new {
-  background: #A8C7BD;
+  background: #5FA876;
 }
 
 .seg-review {
-  background: #5B8C7D;
+  background: #E2A84B;
 }
 
 /* 横坐标竖排标签：高度写死（2 字与 3 字标签等高），列高才好等分 */
@@ -212,19 +212,19 @@
 }
 
 .dot-easy {
-  background: #5B8C7D;
+  background: #5788C9;
 }
 
 .dot-good {
-  background: #8FB5A8;
+  background: #5FA876;
 }
 
 .dot-hard {
-  background: #E6A23C;
+  background: #E2A84B;
 }
 
 .dot-forgot {
-  background: #E15A5A;
+  background: #DC6D62;
 }
 
 .dot-due {
@@ -232,11 +232,11 @@
 }
 
 .dot-new {
-  background: #A8C7BD;
+  background: #5FA876;
 }
 
 .dot-review {
-  background: #5B8C7D;
+  background: #E2A84B;
 }
 
 .legend-text {
