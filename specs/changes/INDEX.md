@@ -42,3 +42,4 @@
 | 033 | `033-word-variant-and-config-api` | 单词详情展示异形表记与适配统一学习配置接口（依赖后端 #020 / #025） | L2 | verified | 2026-12-29 | — |
 | 034 | `034-variant-uncommon-style` | 「全量展示」模式下非常用异形表记色阶区分（方案 A） | L2 | verified | 2026-12-30 | — |
 | 035 | `035-review-stats-color-unify` | 复习评分、完成页与学习统计图表配色统一及完成页极简线条表情 | L2 | verified | 2026-12-30 | — |
+| 036 | `036-score-btn-density-and-word-offset` | 复习评分按钮加浓（方案 B）及短间隔预览文案改为「词数」 | L2 | verified | 2026-12-30 | — |

@@ -628,40 +628,40 @@
   transform: scale(0.96);
 }
 
-/* #035 统一四档认知配色：忘记 #DC6D62 / 模糊 #E2A84B / 认识 #5FA876 / 简单 #5788C9 */
+/* #035 / #036 统一四档认知配色（方案 B 浓度）：忘记 #DC6D62 / 模糊 #E2A84B / 认识 #5FA876 / 简单 #5788C9 */
 .score-btn.forget {
-  background: rgba(220, 109, 98, 0.12);
+  background: rgba(220, 109, 98, 0.34);
 }
 
 .score-btn.forget:active {
-  background: rgba(220, 109, 98, 0.22);
+  background: rgba(220, 109, 98, 0.46);
 }
 
 .score-btn.vague {
-  background: rgba(226, 168, 75, 0.12);
+  background: rgba(226, 168, 75, 0.34);
 }
 
 .score-btn.vague:active {
-  background: rgba(226, 168, 75, 0.22);
+  background: rgba(226, 168, 75, 0.46);
 }
 
 .score-btn.know {
-  background: rgba(95, 168, 118, 0.12);
+  background: rgba(95, 168, 118, 0.34);
 }
 
 .score-btn.know:active {
-  background: rgba(95, 168, 118, 0.22);
+  background: rgba(95, 168, 118, 0.46);
 }
 
 .score-btn.easy {
-  background: rgba(87, 136, 201, 0.12);
+  background: rgba(87, 136, 201, 0.34);
 }
 
 .score-btn.easy:active {
-  background: rgba(87, 136, 201, 0.22);
+  background: rgba(87, 136, 201, 0.46);
 }
 
-/* 按下加深（#006 AC-01）：hover-class 在真机上比 :active 即时，0.40 为最终加深档 */
+/* 按下加深（#006 / #036）：hover-class 在真机上比 :active 即时，0.58 为方案 B 按下加深档 */
 .score-btn-hover-forget,
 .score-btn-hover-vague,
 .score-btn-hover-know,
@@ -670,30 +670,30 @@
 }
 
 .score-btn-hover-forget {
-  background: rgba(220, 109, 98, 0.40);
+  background: rgba(220, 109, 98, 0.58);
 }
 
 .score-btn-hover-vague {
-  background: rgba(226, 168, 75, 0.40);
+  background: rgba(226, 168, 75, 0.58);
 }
 
 .score-btn-hover-know {
-  background: rgba(95, 168, 118, 0.40);
+  background: rgba(95, 168, 118, 0.58);
 }
 
 .score-btn-hover-easy {
-  background: rgba(87, 136, 201, 0.40);
+  background: rgba(87, 136, 201, 0.58);
 }
 
 .score-label {
   font-size: 15px;
   font-weight: 500;
-  color: #303133;
+  color: #26282B;
 }
 
 .score-next {
   font-size: 11px;
-  color: #909399;
+  color: #55585E;
 }
 
 /* 加载失败（#001：复用下拉刷新重试） */

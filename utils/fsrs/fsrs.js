@@ -155,36 +155,44 @@ function scheduleNext(card, rating, now) {
 
 /**
  * 分钟 → 卡片数偏移（1 分钟 = 1 卡片）
- * 用于短间隔卡片在当天队列中的重新插入位置
- * @param {Object} card scheduleNext 返回的新卡片
+ * 用于短间隔卡片在当天队列中的重新插入位置及按钮下方理论偏移文案（#036）
+ * @param {Object} card scheduleNext/repeat 返回的新卡片（due 支持 Date 或毫秒时间戳）
  * @param {Number} nowMs 当前毫秒时间戳
  * @returns {Number} 至少为 1 的卡片偏移量
  */
 function calcCardOffset(card, nowMs) {
-  const diffMin = Math.round((card.due - nowMs) / 60000)
+  const dueTs = card && card.due != null ? toTs(card.due) : nowMs
+  const diffMin = Math.round((dueTs - nowMs) / 60000)
   return Math.max(1, diffMin)
 }
 
 /**
- * 将时间差格式化为可读文本
+ * 格式化四档评分按钮下方的下次复习提示文案（#036）
+ * 与复习队列毕业/重插判定保持同源口径：
+ * - 跨天长期记忆（Review 且 scheduled_days > 0）：按天展示「N天后」（最小 1 天）
+ * - 当天短间隔（Learning / Relearning / scheduled_days === 0）：按理论偏移展示「N词后」（不按剩余队列截断）
  */
-function formatDueText(dueTs, nowMs) {
-  const diffMs = dueTs - nowMs
-  const minutes = Math.round(diffMs / 60000)
-  if (minutes <= 0) return '立即'
-  if (minutes < 60) return `${minutes}分钟后`
-  const hours = Math.round(minutes / 60)
-  if (hours < 24) return `${hours}小时后`
-  const days = Math.round(hours / 24)
-  return `${days}天后`
+function formatPreviewText(nextCard, nowMs) {
+  if (!nextCard || nextCard.due == null) return ''
+  const dueTs = toTs(nextCard.due)
+  if (typeof dueTs !== 'number' || !isFinite(dueTs)) return ''
+
+  const isLongTerm = nextCard.state === State.Review && nextCard.scheduled_days > 0
+  if (isLongTerm) {
+    const days = Math.max(1, Math.round((dueTs - nowMs) / 86400000))
+    return `${days}天后`
+  }
+
+  const offset = calcCardOffset({ due: dueTs }, nowMs)
+  return `${offset}词后`
 }
 
 /**
- * 预计算四级评分（忘记/模糊/认识/简单）的下次复习时间
+ * 预计算四级评分（忘记/模糊/认识/简单）的下次复习提示
  * 用于评分按钮下方展示，便于用户预估选择后果
  * @param {Object} card 当前 FSRS 卡片
  * @param {Date|Number} now 当前时间
- * @returns {Array} [{ rating: 0-3, text: '10分钟后' }, ...]
+ * @returns {Array} [{ rating: 0-3, text: '10词后' | '4天后' }, ...]
  */
 function getRatingPreviews(card, now) {
   const scheduler = getScheduler()
@@ -194,10 +202,9 @@ function getRatingPreviews(card, now) {
 
   return order.map((grade, index) => {
     const item = recordLog[grade]
-    const due = item && item.card ? toTs(item.card.due) : null
     return {
       rating: index, // 0=忘记 1=模糊 2=认识 3=简单
-      text: due ? formatDueText(due, nowTs) : ''
+      text: item && item.card ? formatPreviewText(item.card, nowTs) : ''
     }
   })
 }
