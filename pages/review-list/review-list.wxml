@@ -143,7 +143,7 @@
             bindtap="toggleVariants"
           >
             <view class="word-variants-content">
-              <text class="word-variants-label">其他表记：</text><text selectable="{{variantsExpanded || !variantsOverflow}}" class="word-variants-text jp-text">{{variantText}}</text>
+              <text class="word-variants-label">其他表记：</text><block wx:for="{{variantItems}}" wx:key="index"><text selectable="{{variantsExpanded || !variantsOverflow}}" class="word-variants-text {{item.isCommon ? '' : 'is-uncommon'}} jp-text">{{item.surface}}</text><text wx:if="{{index < variantItems.length - 1}}" class="word-variants-sep">、</text></block>
             </view>
             <text wx:if="{{variantsOverflow}}" class="word-variants-toggle {{variantsExpanded ? 'expanded' : ''}}">▼</text>
             <view class="word-variants-measure" aria-hidden="true">

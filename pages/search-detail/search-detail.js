@@ -17,8 +17,9 @@ Page({
     currentAudio: null,
     statusBarHeight: 20,
     collapseDefinitionOnQuery: false,
-    // #033 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
+    // #033 / #034 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
     variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantItems: [],
     variantText: '',
     variantsOverflow: false,
     variantsExpanded: false,
@@ -103,11 +104,13 @@ Page({
     const expandAll = !this.data.collapseDefinitionOnQuery
     const definitions = (wordDetail && wordDetail.definitions) || []
     const feedback = this.getCachedAiFeedback(wordDetail._logId, this._resultIndex)
-    const variantText = variantsUtil.formatVariantsText(wordDetail && wordDetail.variants, this.data.variantDisplayMode)
+    const variantView = variantsUtil.buildVariantView(wordDetail && wordDetail.variants, this.data.variantDisplayMode)
+    const variantText = variantView.text
 
     this.setData({
       loading: false,
       expandedSense: expandAll ? definitions.map((_, i) => i) : [],
+      variantItems: variantView.items,
       variantText,
       variantsOverflow: false,
       variantsExpanded: false,
@@ -152,11 +155,13 @@ Page({
         cachePatch.expandedSense = cachedCollapse ? [] : definitions.map((_, i) => i)
       }
       if (cachedVariantMode !== this.data.variantDisplayMode) {
-        cachePatch.variantDisplayMode = cachedVariantMode
-        cachePatch.variantText = variantsUtil.formatVariantsText(
+        const variantView = variantsUtil.buildVariantView(
           this.data.wordDetail && this.data.wordDetail.variants,
           cachedVariantMode
         )
+        cachePatch.variantDisplayMode = cachedVariantMode
+        cachePatch.variantItems = variantView.items
+        cachePatch.variantText = variantView.text
         cachePatch.variantsOverflow = false
         cachePatch.variantsExpanded = false
       }
@@ -182,11 +187,13 @@ Page({
           patch.expandedSense = collapse ? [] : definitions.map((_, i) => i)
         }
         if (nextVariantMode !== this.data.variantDisplayMode) {
-          patch.variantDisplayMode = nextVariantMode
-          patch.variantText = variantsUtil.formatVariantsText(
+          const variantView = variantsUtil.buildVariantView(
             this.data.wordDetail && this.data.wordDetail.variants,
             nextVariantMode
           )
+          patch.variantDisplayMode = nextVariantMode
+          patch.variantItems = variantView.items
+          patch.variantText = variantView.text
           patch.variantsOverflow = false
           patch.variantsExpanded = false
         }

@@ -34,8 +34,9 @@ Page({
     isAdmin: false,
     // 响应计时不在 data：由 this.timer 持有（utils/reviewTimer.js），生命周期切换不触发 setData
     collapseDefinitionOnReview: false,
-    // #033 异形表记按配置展示（仅答案阶段渲染，问题阶段不展示）
+    // #033 / #034 异形表记按配置展示（仅答案阶段渲染，问题阶段不展示）
     variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantItems: [],
     variantText: '',
     variantsOverflow: false,
     variantsExpanded: false,
@@ -156,7 +157,9 @@ Page({
     if (latestVariantMode !== null && latestVariantMode !== baseVariantMode) {
       patch.variantDisplayMode = latestVariantMode
       if (this.data.currentWord && this.data.wordDetail) {
-        patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, latestVariantMode)
+        const variantView = variantsUtil.buildVariantView(this.data.wordDetail.variants, latestVariantMode)
+        patch.variantItems = variantView.items
+        patch.variantText = variantView.text
         patch.variantsOverflow = false
         patch.variantsExpanded = false
       }
@@ -362,6 +365,7 @@ Page({
         this.setData({
           currentWord: null,
           wordDetail: null,
+          variantItems: [],
           variantText: '',
           variantsOverflow: false,
           variantsExpanded: false
@@ -398,6 +402,7 @@ Page({
       this.setData({
         currentWord: null,
         wordDetail: null,
+        variantItems: [],
         variantText: '',
         variantsOverflow: false,
         variantsExpanded: false
@@ -428,11 +433,12 @@ Page({
       return this.showCurrentCard()
     }
 
-    // 根据配置决定释义是否默认展开，并预生成异形表记文本（仅答案阶段渲染，#033）
+    // 根据配置决定释义是否默认展开，并预生成异形表记数据（仅答案阶段渲染，#033 / #034）
     const definitions = wordDetail.definitions || []
     const expandAll = !this.data.collapseDefinitionOnReview
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
-    const variantText = variantsUtil.formatVariantsText(wordDetail.variants, this.data.variantDisplayMode)
+    const variantView = variantsUtil.buildVariantView(wordDetail.variants, this.data.variantDisplayMode)
+    const variantText = variantView.text
 
     // 预计算四级评分对应的下次复习时间（用于评分按钮下方展示）
     const ratingPreviews = fsrs.getRatingPreviews(item.fsrsCard, new Date())
@@ -446,6 +452,7 @@ Page({
       currentWord,
       wordDetail,
       expandedSense: initialExpanded,
+      variantItems: variantView.items,
       variantText,
       variantsOverflow: false,
       variantsExpanded: false,

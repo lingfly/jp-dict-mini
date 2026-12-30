@@ -25,8 +25,9 @@ Page({
     expandedSense: [],
     currentAudio: null,
     collapseDefinitionOnQuery: false,
-    // #033 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
+    // #033 / #034 异形表记按配置展示（0=不展示 / 1=仅展示常用 / 2=全量展示）
     variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantItems: [],
     variantText: '',
     variantsOverflow: false,
     variantsExpanded: false,
@@ -135,7 +136,9 @@ Page({
           variantDisplayMode: nextVariantMode
         }
         if (this.data.wordDetail && nextVariantMode !== this.data.variantDisplayMode) {
-          patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, nextVariantMode)
+          const variantView = variantsUtil.buildVariantView(this.data.wordDetail.variants, nextVariantMode)
+          patch.variantItems = variantView.items
+          patch.variantText = variantView.text
           patch.variantsOverflow = false
           patch.variantsExpanded = false
         }
@@ -486,7 +489,8 @@ Page({
     const definitions = detail.definitions || []
     const expandAll = !this.data.collapseDefinitionOnQuery
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
-    const variantText = variantsUtil.formatVariantsText(detail.variants, this.data.variantDisplayMode)
+    const variantView = variantsUtil.buildVariantView(detail.variants, this.data.variantDisplayMode)
+    const variantText = variantView.text
     const wordId = detail.word && detail.word.id != null ? String(detail.word.id) : ''
     const width = this._pageWidth || 375
     // 动画令牌：连续滑动时，旧定时器不得把新动画提前清掉
@@ -500,6 +504,7 @@ Page({
       // #025 AC-01/02：未学词（fsrsCard 为空/缺失、未登录）不渲染「重新学习」，口径与另两页一致
       canReset: detail.fsrsCard != null,
       expandedSense: initialExpanded,
+      variantItems: variantView.items,
       variantText,
       variantsOverflow: false,
       variantsExpanded: false,

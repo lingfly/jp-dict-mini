@@ -67,9 +67,10 @@ Page({
     hasMoreResults: false,
     loadingMore: false,
 
-    // 释义折叠与异形表记展示配置（#032 / #033）
+    // 释义折叠与异形表记展示配置（#032 / #033 / #034）
     collapseDefinitionOnQuery: false,
     variantDisplayMode: variantsUtil.DEFAULT_VARIANT_DISPLAY_MODE,
+    variantItems: [],
     variantText: '',
     variantsOverflow: false,
     variantsExpanded: false,
@@ -311,7 +312,9 @@ Page({
       if (cachedVariantMode !== this.data.variantDisplayMode) {
         cachePatch.variantDisplayMode = cachedVariantMode
         if (this.data.wordDetail) {
-          cachePatch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, cachedVariantMode)
+          const variantView = variantsUtil.buildVariantView(this.data.wordDetail.variants, cachedVariantMode)
+          cachePatch.variantItems = variantView.items
+          cachePatch.variantText = variantView.text
           cachePatch.variantsOverflow = false
           cachePatch.variantsExpanded = false
         }
@@ -360,7 +363,9 @@ Page({
       aiDictReasoningEffort: data.aiDictReasoningEffort || null
     }
     if (this.data.wordDetail && nextVariantMode !== this.data.variantDisplayMode) {
-      patch.variantText = variantsUtil.formatVariantsText(this.data.wordDetail.variants, nextVariantMode)
+      const variantView = variantsUtil.buildVariantView(this.data.wordDetail.variants, nextVariantMode)
+      patch.variantItems = variantView.items
+      patch.variantText = variantView.text
       patch.variantsOverflow = false
       patch.variantsExpanded = false
     }
@@ -520,6 +525,7 @@ Page({
       searchKeyword: '',
       searchResults: [],
       wordDetail: null,
+      variantItems: [],
       variantText: '',
       variantsOverflow: false,
       variantsExpanded: false,
@@ -588,11 +594,13 @@ Page({
     const expandAll = !this.data.collapseDefinitionOnQuery
     const definitions = wordDetail.definitions || []
     const initialExpanded = expandAll ? definitions.map((_, i) => i) : []
-    const variantText = variantsUtil.formatVariantsText(wordDetail.variants, this.data.variantDisplayMode)
+    const variantView = variantsUtil.buildVariantView(wordDetail.variants, this.data.variantDisplayMode)
+    const variantText = variantView.text
 
     this.setData({
       wordDetail,
       expandedSense: initialExpanded,
+      variantItems: variantView.items,
       variantText,
       variantsOverflow: false,
       variantsExpanded: false,
@@ -810,9 +818,11 @@ Page({
       if (!res || res.code !== 200 || !res.data) return
       const detail = res.data
       detail._resultIndex = this.data.wordDetail ? this.data.wordDetail._resultIndex : 0
-      const variantText = variantsUtil.formatVariantsText(detail.variants, this.data.variantDisplayMode)
+      const variantView = variantsUtil.buildVariantView(detail.variants, this.data.variantDisplayMode)
+      const variantText = variantView.text
       this.setData({
         wordDetail: detail,
+        variantItems: variantView.items,
         variantText,
         variantsOverflow: false,
         variantsExpanded: false,
@@ -829,6 +839,7 @@ Page({
   backToResults() {
     this.setData({
       wordDetail: null,
+      variantItems: [],
       variantText: '',
       variantsOverflow: false,
       variantsExpanded: false,
@@ -945,10 +956,12 @@ Page({
 
       const expandAll = !this.data.collapseDefinitionOnQuery
       const definitions = newDetail.definitions || []
-      const variantText = variantsUtil.formatVariantsText(newDetail.variants, this.data.variantDisplayMode)
+      const variantView = variantsUtil.buildVariantView(newDetail.variants, this.data.variantDisplayMode)
+      const variantText = variantView.text
       this.setData({
         wordDetail: newDetail,
         expandedSense: expandAll ? definitions.map((_, i) => i) : [],
+        variantItems: variantView.items,
         variantText,
         variantsOverflow: false,
         variantsExpanded: false,

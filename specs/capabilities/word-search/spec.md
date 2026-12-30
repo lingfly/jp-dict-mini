@@ -12,7 +12,7 @@ owned_paths:
   - utils/searchStage.js
   - utils/learningConfigSync.js
   - utils/variants.js
-last_reviewed: 2026-12-29
+last_reviewed: 2026-12-30
 ---
 
 # 能力：查词（word-search）
@@ -59,7 +59,7 @@ last_reviewed: 2026-12-29
 
 - **AC-WS-05** 系统应展示单词的汉字、假名、词性、JLPT 等级（存在时），并按用户学习配置「异形表记」展示模式（`0` 不展示 / `1` 仅展示常用，默认 / `2` 全量展示）在 JLPT/词性标签下方展示「其他表记：…」（`#033`）：
   - 覆盖词单入口单词详情页（`pages/word-detail`）、查词详情页（`pages/search-detail`）与词单内查词页详情态（`pages/wordlist-add-search`）；
-  - 无异形表记（含 AI 查词结果）或筛选后无条目或模式为不展示时整块不渲染；全量展示下常用与非常用统一样式、仅展示异形文本本身（顿号分隔）；
+  - 无异形表记（含 AI 查词结果）或筛选后无条目或模式为不展示时整块不渲染；「全量展示」下采用方案 A 纯色阶区分：前缀与常用异形（`isCommon = true`）`#606266`、非常用异形降淡 `#A8ABB2`、顿号 `、` `#C0C4CC`，保持后端顺序不加额外文案（`#034`）；
   - 默认单行截断，仅当真实渲染宽度超出一行时右侧显示 `▼` 箭头，点击该行或箭头切换多行展开/收起（展开态可长按选中复制），切词或切换模式自动重置为收起态；
   - 经 `utils/learningConfigSync.js` 维护本机持久化缓存与在途等待，首帧无闪烁、弱网/失败沿用本机配置、登出清理。
 - **AC-WS-06** 当用户开启「查词时折叠释义」配置时，系统应默认折叠释义，点击后展开；设置页保存后应经 `utils/learningConfigSync.js` 同步刷新本机持久化缓存，查词详情页（`pages/search-detail`）、词单入口单词详情页（`pages/word-detail`，冷启动等待登录）与词单内查词页（`pages/wordlist-add-search`）均优先按本机缓存初始化并在拉取服务端配置前等待在途保存，避免首帧闪烁与弱网退回旧值/默认值（`#032` 细化）。
@@ -307,3 +307,4 @@ last_reviewed: 2026-12-29
 | 2026-12-23 | `#031` 查词结果页与词单内查词页在普通结果、AI 结果、无结果三态下，紧贴「AI 查词」正上方新增「提交未收录单词」入口并透传当前搜索框内容跳转独立提交页（新增 AC-WS-57 ~ AC-WS-58；提交与分页查看规范见 `capabilities/missing-word/`） | `changes/031-missing-word-submit/` |
 | 2026-12-29 | `#032` 查询时释义折叠三处详情页（`search-detail` / `word-detail` / `wordlist-add-search`）统一经 `utils/learningConfigSync.js` 读写本机缓存与等待在途保存（消除首帧闪烁与弱网退旧值，`word-detail` 补齐冷启动登录等待）；结果页与词单内查词页拉取 AI 配置前等待在途保存；`utils/learningConfigSync.js` 纳入 `owned_paths`（细化 AC-WS-06，新增 AC-WS-59） | `changes/032-learning-config-sync/` |
 | 2026-12-29 | `#033` 单词详情（`word-detail` / `search-detail` / `wordlist-add-search` 详情态）在 JLPT/词性标签下方按 `variantDisplayMode` 配置展示「其他表记：…」（全量模式统一样式、默认单行截断、真实测宽溢出显 `▼` 点击展开收起、切词重置），经 `utils/learningConfigSync.js` 缓存同步并新增 `utils/variants.js` 纳入 `owned_paths`；适配统一学习配置接口 `PUT /api/user/learning-config`（细化 AC-WS-05） | `changes/033-word-variant-and-config-api/` |
+| 2026-12-30 | `#034` 「全量展示」模式下非常用异形表记按方案 A 纯色阶区分（前缀与常用 `#606266`、非常用 `#A8ABB2`、顿号 `#C0C4CC`，保持后端顺序；更新 AC-WS-05） | `changes/034-variant-uncommon-style/` |

@@ -224,11 +224,19 @@
 }
 
 .word-variants-label {
-  color: #909399;
+  color: #606266;
 }
 
 .word-variants-text {
   color: #606266;
+}
+
+.word-variants-text.is-uncommon {
+  color: #A8ABB2;
+}
+
+.word-variants-sep {
+  color: #C0C4CC;
 }
 
 .word-variants-toggle {

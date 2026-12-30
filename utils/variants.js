@@ -62,11 +62,30 @@ function filterVariants(variants, mode) {
   return result
 }
 
+/**
+ * 构建详情页异形表记渲染数据（#034）：
+ * - items: [{ surface, isCommon }]，供 WXML 分段着色（常用 #606266 / 非常用 #A8ABB2）；
+ *   个别条目缺失 isCommon 时按非常用降级（AC-03）
+ * - text: 顿号拼接完整字符串，供空值判定与单行溢出测量节点复用
+ */
+function buildVariantView(variants, mode) {
+  const filtered = filterVariants(variants, mode)
+  if (filtered.length === 0) {
+    return { items: [], text: '' }
+  }
+  const items = filtered.map((v) => ({
+    surface: v.surface,
+    isCommon: v.isCommon === true
+  }))
+  return {
+    items,
+    text: items.map((v) => v.surface).join('、')
+  }
+}
+
 /** 将筛选后的异形列表拼装为展示文本（顿号分隔；无条目返回空串） */
 function formatVariantsText(variants, mode) {
-  const filtered = filterVariants(variants, mode)
-  if (filtered.length === 0) return ''
-  return filtered.map((v) => v.surface).join('、')
+  return buildVariantView(variants, mode).text
 }
 
 /**
@@ -122,6 +141,7 @@ module.exports = {
   normalizeVariantDisplayMode,
   indexOfVariantDisplayMode,
   filterVariants,
+  buildVariantView,
   formatVariantsText,
   measureVariantsOverflow
 }
